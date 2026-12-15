@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>wslop</AssemblyName>
+    <RootNamespace>WisprSlop.Cli</RootNamespace>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!-- Same engine as the tray app: share the source, not a copy. -->
+  <ItemGroup>
+    <Compile Include="..\WisprSlop\Core\AppSettings.cs" Link="Core\AppSettings.cs" />
+    <Compile Include="..\WisprSlop\Core\AudioCapture.cs" Link="Core\AudioCapture.cs" />
+    <Compile Include="..\WisprSlop\Core\Log.cs" Link="Core\Log.cs" />
+    <Compile Include="..\WisprSlop\Core\ModelStore.cs" Link="Core\ModelStore.cs" />
+    <Compile Include="..\WisprSlop\Core\TextTidy.cs" Link="Core\TextTidy.cs" />
+    <Compile Include="..\WisprSlop\Core\Transcriber.cs" Link="Core\Transcriber.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.Cuda.Windows" Version="1.9.1" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+</Project>
