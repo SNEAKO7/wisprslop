@@ -1,6 +1,6 @@
 ---
 name: slop-translator
-description: "Translate a rough, rambling or voice-dictated request into the precise prompt it was trying to be, then act on that. Use whenever the user's message is messy: run-on dictation (Wispr Slop / Wispr Flow / any speech-to-text), filler words, self-corrections ('no wait, I mean'), mis-heard tech terms ('get hub', 'cube CTL', 'pie test'), vague lay phrasing for a technical idea, or several asks tangled together. Also for /slop-translator, 'translate this', 'what do I actually mean', 'fix my prompt', 'make this a good prompt'."
+description: "Translate a rough, rambling or voice-dictated request into the precise prompt it was trying to be, then act on that. Use whenever the user's message is messy, whether typed or dictated: run-on dictation (Wispr Slop / Wispr Flow / any speech-to-text), filler words, self-corrections ('no wait, I mean'), mis-heard tech terms ('get hub', 'cube CTL', 'pie test'), vague lay phrasing for a technical idea, or several asks tangled together. Also for /slop-translator, 'translate this', 'what do I actually mean', 'fix my prompt', 'make this a good prompt'."
 ---
 
 # Slop translator

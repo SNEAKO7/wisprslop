@@ -3,7 +3,7 @@
   Builds Wispr Slop and installs it for the current user.
 .DESCRIPTION
   - Publishes the tray app (WisprSlop.exe) and the CLI (wslop.exe) to %LOCALAPPDATA%\Programs\WisprSlop
-  - Adds a Start Menu shortcut
+  - Adds a Start Menu shortcut and starts it with Windows (untick in the tray menu)
   - Adds the install folder to your user PATH so `wslop` works in any new terminal
   - Starts the app (skip with -NoLaunch)
   Re-run it any time to update. Requires the .NET 9 SDK.
@@ -33,6 +33,9 @@ $sc.TargetPath = Join-Path $dest 'WisprSlop.exe'
 $sc.WorkingDirectory = $dest
 $sc.Description = 'Hold Ctrl + Win to dictate anywhere'
 $sc.Save()
+
+# Start with Windows (same entry the tray menu's "Start with Windows" toggle writes).
+Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'WisprSlop' -Value ('"' + (Join-Path $dest 'WisprSlop.exe') + '"')
 
 # Put wslop on the user PATH (takes effect in new terminals).
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')

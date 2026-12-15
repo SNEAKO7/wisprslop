@@ -46,7 +46,8 @@ CUDA 13 runtime (falls back to CPU otherwise).
 .\install.ps1
 ```
 
-This builds to `%LOCALAPPDATA%\Programs\WisprSlop`, adds a Start Menu entry, puts `wslop` on
+This builds to `%LOCALAPPDATA%\Programs\WisprSlop`, adds a Start Menu entry, sets the app to
+start with Windows (untick **Start with Windows** in the tray menu to stop that), puts `wslop` on
 your PATH and starts the app. On first run it downloads the model
 (`ggml-large-v3-turbo-q8_0.bin`, 834 MB) to `%LOCALAPPDATA%\WisprSlop\models`.
 
@@ -84,6 +85,20 @@ filler-word removal, the idle bar, and start-with-Windows. Everything else lives
 `skills/slop-translator` is a Claude Code skill that pairs with dictation: it repairs speech-to-text
 mangling ("get hub" → GitHub), recovers what you meant, upgrades your wording to the precise
 terms, and rewrites the request as a sharp prompt. Install by copying it to `~/.claude/skills/`.
+
+To have every prompt translated as you send it, typed or dictated, copy `hooks/slop_translator_hook.py`
+to `~/.claude/hooks/` and add this to `~/.claude/settings.json` (merge with what is there; set your
+Python path and user name):
+
+```json
+"skillOverrides": { "slop-translator": "on" },
+"hooks": { "UserPromptSubmit": [ { "hooks": [ { "type": "command",
+  "command": "C:/Users/<you>/AppData/Local/Programs/Python/Python311/python.exe",
+  "args": ["-I", "C:/Users/<you>/.claude/hooks/slop_translator_hook.py"], "timeout": 10 } ] } ] }
+```
+
+`"on"` translates every prompt of six or more words (slash commands and short prompts are left
+alone); `"off"` turns the skill and the hook off. The change applies from the next prompt.
 
 ## Credits
 
