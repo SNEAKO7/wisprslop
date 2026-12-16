@@ -100,7 +100,8 @@ Talk-back settings live in `%USERPROFILE%\.wispr-back\settings.json`:
 | Key | Default | Meaning |
 |---|---|---|
 | `Muted` | `false` | Nothing is spoken unless you ask (shortcuts and `wback say --force` still work) |
-| `Voice` | `7` | 0-4 female, 5-9 male |
+| `Voice` | `4` | 0-4 female, 5-9 male (the tray numbers them from 1) |
+| `Steps` | `10` | Smoothing steps: more sounds smoother but starts later (5 is about 0.5 s quicker) |
 | `Speed` / `Volume` | `1.05` / `1.0` | |
 | `MaxWords` | `500` | Longest reply read in full; then "The rest is on screen" |
 | `ReadActiveReplies` | `true` | Read replies of the chat you are in |

@@ -9,8 +9,8 @@ public sealed class Settings
     /// <summary>Say nothing at all (events are still logged for catch-up).</summary>
     public bool Muted { get; set; }
 
-    /// <summary>Supertonic voice 0-9: 0-4 female, 5-9 male.</summary>
-    public int Voice { get; set; } = 7;
+    /// <summary>Supertonic voice 0-9: 0-4 female, 5-9 male. 4 (the tray's "Female 5") is a calm, low female voice.</summary>
+    public int Voice { get; set; } = 4;
 
     public float Speed { get; set; } = 1.05f;
     public float Volume { get; set; } = 1.0f;
@@ -18,8 +18,8 @@ public sealed class Settings
     /// <summary>CPU threads for speech synthesis. 2 measured fastest on this PC.</summary>
     public int Threads { get; set; } = 2;
 
-    /// <summary>Supertonic denoising steps: more is smoother and slower.</summary>
-    public int Steps { get; set; } = 5;
+    /// <summary>Supertonic denoising steps: more is smoother and slower (10 starts speaking about 0.5 s later than 5).</summary>
+    public int Steps { get; set; } = 10;
 
     /// <summary>Longest reply read in full; longer ones stop at a sentence and say the rest is on screen.</summary>
     public int MaxWords { get; set; } = 500;
