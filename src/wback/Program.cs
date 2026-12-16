@@ -19,6 +19,7 @@ switch (args[0].ToLowerInvariant())
     case "mute": return Simple("mute");
     case "unmute": return Simple("unmute");
     case "repeat": return Simple("repeat");
+    case "details": return Simple("details");
     case "ping": return Simple("ping");
     case "status": return Status(rest);
     case "digest": return DigestCmd(rest);
@@ -38,7 +39,8 @@ static int Usage()
         Usage:
           wback say <text> [--force]     Speak text now (--force speaks even when muted)
           wback stop                     Stop speaking
-          wback repeat                   Say the last reply again
+          wback repeat                   Say the last thing again (the summary)
+          wback details                  Read the full reply behind the last summary
           wback status [--speak]         What every Claude session is doing
           wback mute | unmute
           wback ping                     Check the tray app is running

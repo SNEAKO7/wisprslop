@@ -92,6 +92,44 @@ public static partial class SpeechText
         return Sentences(spoken).FirstOrDefault() ?? "";
     }
 
+    /// <summary>
+    /// The opening of a reply, for a spoken summary: its first one or two sentences that say something, at most
+    /// <paramref name="maxWords"/> words. Headings (also bold-only lines), code, tables, block quotes, link-only lines
+    /// and the translator's "Translated:" / "Better words:" lines are skipped.
+    /// </summary>
+    public static string Lead(string markdown, int maxWords = 45, Lang? langHint = null)
+    {
+        if (string.IsNullOrWhiteSpace(markdown)) return "";
+        var lang = langHint ?? LanguageDetect.Detect(markdown);
+
+        var text = markdown.Replace("\r\n", "\n").Replace('\r', '\n');
+        text = DropTranslatorLines(text);
+        text = DropSources(text);
+        text = HtmlCommentRe().Replace(text, " ");
+        text = FenceRe().Replace(text, "\n\n");
+        var prose = new StringBuilder();
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.Trim();
+            var skip = HeadingRe().IsMatch(line) || BoldLineRe().IsMatch(line) || line.StartsWith('|') || line.StartsWith('>') || LinkOnlyRe().IsMatch(line);
+            prose.Append(skip ? "" : line).Append('\n');
+        }
+
+        var spoken = ForSpeech(prose.ToString(), 0, lang);
+        var picked = new List<string>();
+        var words = 0;
+        foreach (var s in Sentences(spoken))
+        {
+            var w = WordCount(s);
+            if (w < 3) continue; // "Done." or a leftover label says nothing on its own
+            if (picked.Count > 0 && words + w > maxWords) break;
+            picked.Add(w <= maxWords ? s : string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(maxWords)).TrimEnd(',', ';', ':') + (HasDevanagari(s) ? "।" : "."));
+            words += Math.Min(w, maxWords);
+            if (picked.Count == 2) break;
+        }
+        return picked.Count > 0 ? string.Join(' ', picked) : Sentences(spoken).FirstOrDefault() ?? "";
+    }
+
     public static IEnumerable<string> Sentences(string text) =>
         SentenceSplitRe().Split(text).Select(s => s.Trim()).Where(s => s.Length > 0);
 
@@ -468,6 +506,12 @@ public static partial class SpeechText
 
     [GeneratedRegex(@"^(?:[-*+•]|\d{1,3}[.)])\s+(.*)$")]
     private static partial Regex BulletRe();
+
+    [GeneratedRegex(@"^(\*\*|__)[^*_]+(\*\*|__):?$")]
+    private static partial Regex BoldLineRe();
+
+    [GeneratedRegex(@"^(?:[-*+•]\s+)?(?:!?\[[^\]]*\]\([^)]*\)|<?https?://\S+?>?)[\s.,;:]*$")]
+    private static partial Regex LinkOnlyRe();
 
     [GeneratedRegex(@"^\s*:?-{2,}:?\s*$")]
     private static partial Regex TableSepRe();

@@ -101,6 +101,7 @@ public sealed class TalkBack : IDisposable
         Bind(_settings.HotkeyStatus, () => SpeakStatus(force: true));
         Bind(_settings.HotkeyMute, ToggleMute);
         Bind(_settings.HotkeyReadSelection, () => _ = ReadSelectionAsync());
+        Bind(_settings.HotkeyDetails, ReadFullReply);
         foreach (var f in failures) Log.Error("Shortcut not registered: " + f);
 
         _pipe = new PipeServer(msg => _ui.Invoke(() => Handle(msg)));
@@ -167,6 +168,9 @@ public sealed class TalkBack : IDisposable
             case "repeat":
                 Repeat();
                 return "ok";
+            case "details":
+                ReadFullReply();
+                return "ok";
             case "status":
             {
                 var text = _board.StatusSpeech(DateTimeOffset.Now, _board.CurrentLang);
@@ -218,11 +222,27 @@ public sealed class TalkBack : IDisposable
         {
             var fg = _board.Foreground;
             if (fg is null || fg.LastReply.Length == 0) { Notify("Nothing to repeat yet"); return; }
-            var lang = LanguageDetect.Detect(fg.LastReply);
-            last = new Utterance(SpeechText.ForSpeech(fg.LastReply, _settings.MaxWords, lang), Priority.Reply, fg.Id, "reply", lang);
+            var (text, lang) = Narrator.ReplyText(fg.LastReply, _settings, () => "");
+            last = new Utterance(text, Priority.Reply, fg.Id, "reply", lang) { Full = fg.LastReply };
         }
         _speaker?.StopAll();
         _speaker?.Enqueue(last with { Created = DateTimeOffset.Now, Kind = "repeat" });
+    }
+
+    // Details on request: the whole reply behind what was last said (a summary or a one-line announcement),
+    // else the last reply of the chat you are in.
+    private void ReadFullReply()
+    {
+        string full, sessionId;
+        if (_speaker?.LastSpoken is { Full.Length: > 0 } last) (full, sessionId) = (last.Full, last.SessionId);
+        else if (_board.Foreground is { LastReply.Length: > 0 } fg) (full, sessionId) = (fg.LastReply, fg.Id);
+        else { Notify("No reply to read yet"); return; }
+
+        var lang = LanguageDetect.Detect(full);
+        var text = SpeechText.ForSpeech(full, _settings.MaxWords, lang);
+        if (text.Length == 0) { Notify("Nothing to read in that reply"); return; }
+        _speaker?.StopAll();
+        _speaker?.Enqueue(new Utterance(text, Priority.Reply, sessionId, "details", lang) { Full = full });
     }
 
     private void TestVoice()
@@ -283,7 +303,7 @@ public sealed class TalkBack : IDisposable
         _statusItem = new Forms.ToolStripMenuItem("Starting…") { Enabled = false };
         items.Add(_statusItem);
         items.Add(new Forms.ToolStripMenuItem($"{st.HotkeyStop} stop · {st.HotkeyRepeat} repeat · {st.HotkeyStatus} status") { Enabled = false });
-        items.Add(new Forms.ToolStripMenuItem($"{st.HotkeyReadSelection} reads selected text") { Enabled = false });
+        items.Add(new Forms.ToolStripMenuItem($"{st.HotkeyDetails} full reply · {st.HotkeyReadSelection} reads selected text") { Enabled = false });
         items.Add(new Forms.ToolStripSeparator());
 
         _muteItem = new Forms.ToolStripMenuItem($"Mute ({st.HotkeyMute})") { Checked = st.Muted };
@@ -291,11 +311,13 @@ public sealed class TalkBack : IDisposable
         items.Add(_muteItem);
         items.Add("Stop talking", null, (_, _) => StopAll());
         items.Add("Repeat last", null, (_, _) => Repeat());
+        items.Add("Read the full last reply", null, (_, _) => ReadFullReply());
         items.Add("Say status of all sessions", null, (_, _) => SpeakStatus(force: true));
         items.Add("Test voice", null, (_, _) => TestVoice());
         items.Add(new Forms.ToolStripSeparator());
 
-        items.Add(Toggle("Read whole replies of the chat I'm in", () => st.ReadActiveReplies, v => st.ReadActiveReplies = v));
+        items.Add(Toggle("Read replies of the chat I'm in", () => st.ReadActiveReplies, v => st.ReadActiveReplies = v));
+        items.Add(Toggle($"Summarise replies (full text with {st.HotkeyDetails})", () => Narrator.SummaryMode(st), v => st.ReplyMode = v ? "summary" : "full"));
         items.Add(Toggle("One line when another session finishes", () => st.AnnounceOtherSessions, v => st.AnnounceOtherSessions = v));
         items.Add(Toggle("Tell me when a session needs me", () => st.AnnounceNeedsYou, v => st.AnnounceNeedsYou = v));
         items.Add(Toggle("Announce subagents", () => st.AnnounceSubagents, v => st.AnnounceSubagents = v));

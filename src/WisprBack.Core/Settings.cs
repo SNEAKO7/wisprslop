@@ -24,8 +24,17 @@ public sealed class Settings
     /// <summary>Longest reply read in full; longer ones stop at a sentence and say the rest is on screen.</summary>
     public int MaxWords { get; set; } = 500;
 
-    /// <summary>Read the whole reply of the session you last wrote to.</summary>
+    /// <summary>Read the replies of the session you last wrote to (as set by <see cref="ReplyMode"/>).</summary>
     public bool ReadActiveReplies { get; set; } = true;
+
+    /// <summary>
+    /// "summary" (default): say a short reply whole, a long one as Claude's own recap or its opening sentences;
+    /// the full text is one shortcut away (<see cref="HotkeyDetails"/>). "full": read the whole reply.
+    /// </summary>
+    public string ReplyMode { get; set; } = "summary";
+
+    /// <summary>Replies up to this many spoken words are said whole in summary mode; the opening used for longer ones is capped here.</summary>
+    public int SummaryMaxWords { get; set; } = 45;
 
     /// <summary>One line when another session finishes.</summary>
     public bool AnnounceOtherSessions { get; set; } = true;
@@ -55,6 +64,7 @@ public sealed class Settings
     public string HotkeyStatus { get; set; } = "Ctrl+Alt+J";
     public string HotkeyMute { get; set; } = "Ctrl+Alt+M";
     public string HotkeyReadSelection { get; set; } = "Ctrl+Alt+S";
+    public string HotkeyDetails { get; set; } = "Ctrl+Alt+D";
 
     public static Settings Load()
     {

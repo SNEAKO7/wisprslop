@@ -6,11 +6,14 @@ public enum Priority { NeedsYou = 0, Error = 1, Reply = 2, Announce = 3, Info = 
 public sealed record Utterance(string Text, Priority Priority, string SessionId, string Kind, Lang Lang)
 {
     public DateTimeOffset Created { get; init; } = DateTimeOffset.Now;
+
+    /// <summary>The whole reply this was said for (markdown), read on request; "" when it is not about a reply.</summary>
+    public string Full { get; init; } = "";
 }
 
 /// <summary>
 /// Decides what, if anything, to say for a hook event. Rules (from the plan):
-/// the session you last wrote to gets its whole reply read; other sessions get one line;
+/// the session you last wrote to gets a short summary of its reply (or the whole reply in "full" mode); other sessions get one line;
 /// anything that needs you goes first; automated turns get one line; subagents stay quiet by default.
 /// </summary>
 public static class Narrator
@@ -22,7 +25,8 @@ public static class Narrator
     };
 
     /// <param name="e">The event, already applied to <paramref name="board"/>.</param>
-    public static Utterance? Decide(HookEvent e, SessionBoard board, Settings st)
+    /// <param name="readRecap">Gets Claude's recap of the turn from a transcript path; defaults to <see cref="TranscriptRecap.Read(string)"/>.</param>
+    public static Utterance? Decide(HookEvent e, SessionBoard board, Settings st, Func<string, string>? readRecap = null)
     {
         var s = board.Get(e.SessionId.Length > 0 ? e.SessionId : "unknown");
         if (s is null) return null;
@@ -48,19 +52,20 @@ public static class Narrator
                 {
                     if (!st.AnnounceAutomatedTurns) return null;
                     var first = SpeechText.FirstSentence(reply, 30, replyLang);
-                    return first.Length == 0 ? null : new Utterance($"{label}: {first}", Priority.Announce, s.Id, "automated", replyLang);
+                    return first.Length == 0 ? null : new Utterance($"{label}: {first}", Priority.Announce, s.Id, "automated", replyLang) { Full = reply };
                 }
 
                 if (foreground && st.ReadActiveReplies)
                 {
-                    var text = SpeechText.ForSpeech(reply, st.MaxWords, replyLang);
-                    return text.Length == 0 ? null : new Utterance(text, Priority.Reply, s.Id, "reply", replyLang);
+                    var transcript = e.TranscriptPath;
+                    var (text, textLang) = ReplyText(reply, st, () => (readRecap ?? TranscriptRecap.Read)(transcript));
+                    return text.Length == 0 ? null : new Utterance(text, Priority.Reply, s.Id, "reply", textLang) { Full = reply };
                 }
 
                 if (!st.AnnounceOtherSessions) return null;
                 var line = SpeechText.FirstSentence(reply, 25, replyLang);
                 if (line.Length == 0) return null;
-                return new Utterance(Finished(label, line, lang), Priority.Announce, s.Id, "finished", lang);
+                return new Utterance(Finished(label, line, lang), Priority.Announce, s.Id, "finished", lang) { Full = reply };
             }
 
             case "StopFailure":
@@ -97,6 +102,38 @@ public static class Narrator
             }
         }
         return null;
+    }
+
+    public static bool SummaryMode(Settings st) => !string.Equals(st.ReplyMode?.Trim(), "full", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What to say for a reply in the chat you are in: the summary, or in "full" mode the whole reply.</summary>
+    public static (string Text, Lang Lang) ReplyText(string reply, Settings st, Func<string> recap)
+    {
+        if (SummaryMode(st)) return Summary(reply, recap, st.SummaryMaxWords > 0 ? st.SummaryMaxWords : 45);
+        var lang = LanguageDetect.Detect(reply);
+        return (SpeechText.ForSpeech(reply, st.MaxWords, lang), lang);
+    }
+
+    /// <summary>
+    /// A short spoken summary of a reply. In order: the reply itself when it is at most <paramref name="maxWords"/> spoken
+    /// words; else Claude's own recap of the turn (<paramref name="recap"/>, only asked for then); else the reply's
+    /// opening sentences (<see cref="SpeechText.Lead"/>). The language is detected from the text chosen.
+    /// </summary>
+    public static (string Text, Lang Lang) Summary(string reply, Func<string> recap, int maxWords)
+    {
+        var lang = LanguageDetect.Detect(reply);
+        var whole = SpeechText.ForSpeech(reply, 0, lang);
+        if (SpeechText.WordCount(whole) <= maxWords) return (whole, lang);
+
+        var r = recap().Trim();
+        if (r.Length > 0)
+        {
+            var recapLang = LanguageDetect.Detect(r);
+            // Recaps are 2-3 sentences (about 25-55 words); the cap only guards against a runaway one.
+            var spoken = SpeechText.ForSpeech(r, maxWords * 2, recapLang);
+            if (spoken.Length > 0) return (spoken, recapLang);
+        }
+        return (SpeechText.Lead(reply, maxWords, lang), lang);
     }
 
     private static string Finished(string label, string line, Lang lang) => lang switch

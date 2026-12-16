@@ -46,7 +46,7 @@ agent or project needs you. Offline, CPU only, so it stays out of the way of Whi
 
 | When | You hear |
 |---|---|
-| Claude finishes in the chat you last wrote in | The whole reply, cleaned up for listening (code, links and tables become short spoken lines), up to 500 words |
+| Claude finishes in the chat you last wrote in | A short summary: a short reply whole, a long one as Claude's own recap of the turn (or its opening sentences when there is none). **Ctrl + Alt + D** reads the full reply, cleaned up for listening, up to 500 words |
 | Another session finishes | One line: "api server finished. All 42 tests pass." |
 | A session needs a permission or an answer | "api server needs you. Claude needs your permission to use Bash." First in line |
 | A session stops with an error | "api server stopped with an error: rate limit." |
@@ -62,6 +62,7 @@ stops; it never talks over a microphone that is in use.
 |---|---|
 | **Ctrl + Alt + Esc** | Stop talking |
 | **Ctrl + Alt + R** | Repeat the last thing said |
+| **Ctrl + Alt + D** | Read the full reply behind the last summary |
 | **Ctrl + Alt + J** | Status of every session, spoken |
 | **Ctrl + Alt + M** | Mute / unmute |
 | **Ctrl + Alt + S** | Read the selected text in any app |
@@ -73,6 +74,7 @@ you, what broke, what finished and what is still running. That is the `skills/ca
 wback status                # what every Claude session is doing
 wback say "text"            # speak now (--force speaks even when muted)
 wback stop                  # stop talking
+wback details               # read the full reply behind the last summary
 wback mute                  # or: wback unmute
 wback digest --since 2h     # plain-text account of recent sessions
 wback ping                  # is the app running?
@@ -91,7 +93,9 @@ Talk-back settings live in `%USERPROFILE%\.wispr-back\settings.json`:
 | `Voice` | `7` | 0-4 female, 5-9 male |
 | `Speed` / `Volume` | `1.05` / `1.0` | |
 | `MaxWords` | `500` | Longest reply read in full; then "The rest is on screen" |
-| `ReadActiveReplies` | `true` | Read whole replies of the chat you are in |
+| `ReadActiveReplies` | `true` | Read replies of the chat you are in |
+| `ReplyMode` | `"summary"` | `"summary"`: say a short summary (full text with Ctrl + Alt + D). `"full"`: read the whole reply |
+| `SummaryMaxWords` | `45` | Replies up to this many spoken words are said whole; the opening used for longer ones stops here |
 | `AnnounceOtherSessions` | `true` | One line when another session finishes |
 | `AnnounceNeedsYou` | `true` | Speak permission prompts and questions |
 | `AnnounceSubagents` | `false` | One line per finished subagent |
