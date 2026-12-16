@@ -27,7 +27,7 @@ public sealed partial class SpokenRewriter : IDisposable
     public const string ModelFile = "Qwen3.5-2B-Q4_K_M.gguf";
     public const string ServerFolder = "llama.cpp";
 
-    private const int ContextTokens = 1024; // the prompt is ~700 tokens, the answer at most MaxTokens
+    private const int ContextTokens = 2048; // the translator prompt is ~750 tokens + the request + a 300-token answer
     private const int MaxTokens = 80;
 
     private static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };

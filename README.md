@@ -108,6 +108,7 @@ Talk-back settings live in `%USERPROFILE%\.wispr-back\settings.json`:
 | `ReplyMode` | `"summary"` | `"summary"`: say a short summary (full text with Ctrl + Alt + D). `"full"`: read the whole reply |
 | `SummaryMaxWords` | `45` | Replies up to this many spoken words are said whole; the opening used for longer ones stops here |
 | `NaturalSpeech` | `true` | Rewrite summaries into casual speech with the local model before reading them |
+| `TranslatePrompts` | `true` | Show a developer-ready rewrite of each prompt you send Claude Code, made by the local model |
 | `AnnounceOtherSessions` | `true` | One line when another session finishes |
 | `AnnounceNeedsYou` | `true` | Speak permission prompts and questions |
 | `AnnounceSubagents` | `false` | One line per finished subagent |
@@ -182,20 +183,29 @@ terms, and rewrites the request as a sharp prompt. Install by copying it to `~/.
 To have every prompt translated as you send it, typed or dictated, copy `hooks/slop_translator_hook.py`
 to `~/.claude/hooks/` and add this to `~/.claude/settings.json` (merge with what is there; set your
 Python path and user name). The hook translates on Wispr Slop's local model (`wback translate`) and
-shows you the result as a hook message, so it costs no Claude tokens and adds nothing to Claude's context:
+shows you the result as a hook message, so it costs no Claude tokens and adds nothing to Claude's context.
+The local model states the intent behind the prompt and rewrites it as a senior developer would, using
+pstack's in-your-own-words, sharpen and reframe cut down for a small model:
+
+```
+Intent: Know whether the deploy finished, and fix the login page on mobile.
+Translated: 1. What is the status of the deploy; has it finished? 2. Fix the login page layout, which breaks on mobile screens.
+Done when: The deploy status is reported, and the login page renders correctly in a 375 px wide viewport.
+Better words: "looks kinda broken on my phone" → responsive layout bug
+```
 
 ```json
-"skillOverrides": { "slop-translator": "user-invocable-only" },
+"skillOverrides": { "slop-translator": "off" },
 "hooks": { "UserPromptSubmit": [ { "hooks": [ { "type": "command",
   "command": "C:/Users/<you>/AppData/Local/Programs/Python/Python311/python.exe",
   "args": ["-I", "C:/Users/<you>/.claude/hooks/slop_translator_hook.py"], "timeout": 10 } ] } ] }
 ```
 
-`"user-invocable-only"` translates every prompt of six or more words locally (slash commands and short
-prompts are left alone) and keeps the skill for `/slop-translator` only, so Claude never spends tokens
-on it by itself; `"off"` turns the skill and the hook off. The change applies from the next prompt.
-The model loads when you finish dictating; a typed prompt sent while it is unloaded is not translated
-(it has 5 seconds) but loads it for the next one.
+`"off"` keeps Claude from ever running the skill itself. Turn the local translator on or off from Wispr
+Slop's tray menu, **Translate my prompts (local AI)** (`TranslatePrompts`); it applies from the next prompt.
+Prompts of 6 to 400 words are translated; slash commands, short prompts and long pastes are left alone.
+A warm model answers in 1 to 3 seconds and loads when you finish dictating; from cold it has 7 seconds,
+and a prompt it misses still loads it for the next one.
 
 ## Credits
 

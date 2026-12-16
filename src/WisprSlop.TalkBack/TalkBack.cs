@@ -142,14 +142,21 @@ public sealed class TalkBack : IDisposable
     // ----- pipe commands -----
 
     /// <summary>The prompt translator (wback translate, used by the slop-translator hook): runs on the local model.</summary>
-    private Task<string>? HandleSlow(JsonObject msg) =>
-        Str(msg, "cmd") == "translate" && _rewriter is { } rw ? Translate(rw, Str(msg, "text")) : null;
+    private Task<string>? HandleSlow(JsonObject msg)
+    {
+        if (Str(msg, "cmd") != "translate") return null;
+        if (!_settings.TranslatePrompts || _rewriter is not { } rw) return Task.FromResult(""); // switched off: no rewrite
+        return Translate(rw, Str(msg, "text"));
+    }
 
     private static async Task<string> Translate(SpokenRewriter rw, string text) =>
-        await rw.TranslatePromptAsync(text, TimeSpan.FromSeconds(5)).ConfigureAwait(false) ?? "";
+        await rw.TranslatePromptAsync(text, TimeSpan.FromSeconds(7)).ConfigureAwait(false) ?? "";
 
     /// <summary>Starts loading the local model, so a prompt translation right after dictation does not wait for it.</summary>
-    public void WarmModel() => _rewriter?.Warm();
+    public void WarmModel()
+    {
+        if (_settings.TranslatePrompts) _rewriter?.Warm();
+    }
 
     private string Handle(JsonObject msg)
     {
@@ -337,6 +344,7 @@ public sealed class TalkBack : IDisposable
         items.Add(Toggle("Read replies of the chat I'm in", () => st.ReadActiveReplies, v => st.ReadActiveReplies = v));
         items.Add(Toggle($"Summarise replies (full text with {st.HotkeyDetails})", () => Narrator.SummaryMode(st), v => st.ReplyMode = v ? "summary" : "full"));
         items.Add(Toggle("Natural speech (local AI)", () => st.NaturalSpeech, v => st.NaturalSpeech = v));
+        items.Add(Toggle("Translate my prompts (local AI)", () => st.TranslatePrompts, v => st.TranslatePrompts = v));
         items.Add(Toggle("One line when another session finishes", () => st.AnnounceOtherSessions, v => st.AnnounceOtherSessions = v));
         items.Add(Toggle("Tell me when a session needs me", () => st.AnnounceNeedsYou, v => st.AnnounceNeedsYou = v));
         items.Add(Toggle("Announce subagents", () => st.AnnounceSubagents, v => st.AnnounceSubagents = v));

@@ -39,6 +39,10 @@ public sealed class Settings
     /// <summary>Rewrite spoken summaries into casual speech with a small local AI model (needs its download and a GPU).</summary>
     public bool NaturalSpeech { get; set; } = true;
 
+    /// <summary>Show a clear, developer-ready rewrite of each prompt sent to Claude Code, made by the local AI model
+    /// (the slop-translator hook asks for it), so it costs no Claude tokens.</summary>
+    public bool TranslatePrompts { get; set; } = true;
+
     /// <summary>One line when another session finishes.</summary>
     public bool AnnounceOtherSessions { get; set; } = true;
 
