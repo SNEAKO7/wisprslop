@@ -190,6 +190,8 @@ public partial class App : Application
             _lastText = text;
             _pill.ShowIdle();
             await TextInjector.InsertAsync(_settings.AppendSpace ? text + " " : text, _settings);
+            // A dictated prompt is often sent next: load the local model now so its translation is quick.
+            if (text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 6) _talk?.WarmModel();
         }
         catch (OperationCanceledException)
         {

@@ -1,10 +1,17 @@
-"""UserPromptSubmit hook: when slop-translator is switched on, ask Claude to translate each prompt first.
+"""UserPromptSubmit hook: slop-translator on the local model, so it costs no Claude tokens.
 
-Switch (in ~/.claude/settings.json):  "skillOverrides": { "slop-translator": "on" }   -> translate every prompt
-                                      "skillOverrides": { "slop-translator": "off" }  -> skill and hook both off
-Prints nothing (no effect) when off, for slash commands, and for very short prompts.
+Each prompt of six or more words goes to Wispr Slop's local model (`wback translate`), and the result
+("Translated: ..." and "Better words: ...") is shown to you as a hook message. Nothing is added to
+Claude's context and Claude is not asked to translate.
+
+Switch (in ~/.claude/settings.json):  "skillOverrides": { "slop-translator": "user-invocable-only" }  -> translate
+                                      locally; the skill stays usable as /slop-translator but Claude never loads it itself
+                                      "skillOverrides": { "slop-translator": "off" }  -> hook off, skill hidden
+Prints nothing when off, for slash commands, for very short prompts, or when Wispr Slop or its model is not ready.
 """
-import json, os, sys
+import json, os, subprocess, sys
+
+WBACK = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "WisprSlop", "wback.exe")
 
 def switch_on():
     try:
@@ -12,22 +19,22 @@ def switch_on():
             value = (json.load(f).get("skillOverrides") or {}).get("slop-translator", "on")
     except (OSError, ValueError):
         return False  # unreadable settings: stay quiet rather than guess
-    return value not in ("off", "user-invocable-only")
+    return value != "off"
 
 def main():
     try:
         prompt = (json.load(sys.stdin).get("prompt") or "").strip()
     except ValueError:
         return
-    if not switch_on() or not prompt or prompt[0] in "/!" or len(prompt.split()) < 6:
+    if not switch_on() or not prompt or prompt[0] in "/!" or len(prompt.split()) < 6 or not os.path.isfile(WBACK):
         return
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "UserPromptSubmit",
-        "additionalContext": (
-            "slop-translator is switched on. Before acting on this prompt, load the slop-translator skill "
-            "and apply it: open your reply with its short 'Translated:' and 'Better words:' lines, then work "
-            "from the translated version. If the prompt is already precise, skip the translation without comment."
-        ),
-    }}))
+    try:
+        done = subprocess.run([WBACK, "translate", "-"], input=prompt.encode("utf-8"), capture_output=True,
+                              timeout=8, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    text = done.stdout.decode("utf-8", "replace").strip()
+    if done.returncode == 0 and text.startswith("Translated:"):
+        print(json.dumps({"systemMessage": text}))  # ASCII-escaped: safe whatever the console code page
 
 main()

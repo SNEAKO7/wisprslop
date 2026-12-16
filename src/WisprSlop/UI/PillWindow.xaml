@@ -94,8 +94,9 @@
                         </Button>
                     </Grid>
 
-                    <!-- Talking: a small portrait card. Voice bars on top, then the words as they are
-                         spoken, wrapped, newest at the bottom; older lines scroll up under a top fade.
+                    <!-- Talking: a small portrait card. Voice bars centred on top, then the words as they are
+                         spoken, wrapped and centred; once they fill the card the newest line stays at the
+                         bottom and older lines scroll up under a top fade (set in code).
                          Fixed size (set in code), pinned bottom-centre so the growing pill reveals it. -->
                     <Grid x:Name="Talk" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsHitTestVisible="False">
                         <Grid.RowDefinitions>
@@ -103,8 +104,8 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <ui:WaveBars x:Name="TalkBars" Width="36" Height="18" Margin="11,14,0,0"
-                                     HorizontalAlignment="Left" BarCount="5" />
+                        <ui:WaveBars x:Name="TalkBars" Width="36" Height="18" Margin="0,14,0,0"
+                                     HorizontalAlignment="Center" BarCount="5" />
 
                         <Grid x:Name="CaptionHost" Grid.Row="1" Margin="15,6,15,15" ClipToBounds="True" Background="Transparent">
                             <Grid.OpacityMask>
@@ -113,7 +114,7 @@
                                     <GradientStop Color="#FF000000" Offset="0.28" />
                                 </LinearGradientBrush>
                             </Grid.OpacityMask>
-                            <TextBlock x:Name="Caption" VerticalAlignment="Bottom"
+                            <TextBlock x:Name="Caption" VerticalAlignment="Center" TextAlignment="Center"
                                        FontSize="14.5" LineHeight="19.5" LineStackingStrategy="BlockLineHeight"
                                        TextWrapping="Wrap">
                                 <TextBlock.RenderTransform>

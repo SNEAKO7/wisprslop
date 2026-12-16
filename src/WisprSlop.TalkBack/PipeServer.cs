@@ -14,9 +14,16 @@ namespace WisprSlop.TalkBack;
 internal sealed class PipeServer : IDisposable
 {
     private readonly Func<JsonObject, string> _handle;
+    private readonly Func<JsonObject, Task<string>?>? _handleSlow;
     private readonly CancellationTokenSource _cts = new();
 
-    public PipeServer(Func<JsonObject, string> handle) => _handle = handle;
+    /// <param name="handleSlow">Commands that take seconds (null when it does not handle the command): awaited off the
+    /// UI thread, so they hold only this listener and the others keep serving hooks.</param>
+    public PipeServer(Func<JsonObject, string> handle, Func<JsonObject, Task<string>?>? handleSlow = null)
+    {
+        _handle = handle;
+        _handleSlow = handleSlow;
+    }
 
     public void Start()
     {
@@ -44,7 +51,9 @@ internal sealed class PipeServer : IDisposable
                 string reply;
                 try
                 {
-                    reply = JsonNode.Parse(line) is JsonObject msg ? _handle(msg) : "";
+                    reply = JsonNode.Parse(line) is not JsonObject msg ? ""
+                        : _handleSlow?.Invoke(msg) is { } slow ? await slow
+                        : _handle(msg);
                 }
                 catch (JsonException)
                 {
@@ -53,9 +62,11 @@ internal sealed class PipeServer : IDisposable
 
                 if (reply.Length > 0 && server.IsConnected)
                 {
+                    using var write = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                    write.CancelAfter(TimeSpan.FromSeconds(3)); // a slow command may have used up the read timeout
                     var bytes = Encoding.UTF8.GetBytes(reply + "\n");
-                    await server.WriteAsync(bytes, timeout.Token);
-                    await server.FlushAsync(timeout.Token);
+                    await server.WriteAsync(bytes, write.Token);
+                    await server.FlushAsync(write.Token);
                 }
             }
             catch (OperationCanceledException) when (_cts.IsCancellationRequested)

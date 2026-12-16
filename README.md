@@ -84,6 +84,7 @@ wback status                # what every Claude session is doing
 wback say "text"            # speak now (--force speaks even when muted)
 wback stop                  # stop talking
 wback details               # read the full reply behind the last summary
+wback translate "..."       # rewrite a rough prompt clearly with the local model
 wback mute                  # or: wback unmute
 wback digest --since 2h     # plain-text account of recent sessions
 wback ping                  # is the app running?
@@ -179,17 +180,21 @@ terms, and rewrites the request as a sharp prompt. Install by copying it to `~/.
 
 To have every prompt translated as you send it, typed or dictated, copy `hooks/slop_translator_hook.py`
 to `~/.claude/hooks/` and add this to `~/.claude/settings.json` (merge with what is there; set your
-Python path and user name):
+Python path and user name). The hook translates on Wispr Slop's local model (`wback translate`) and
+shows you the result as a hook message, so it costs no Claude tokens and adds nothing to Claude's context:
 
 ```json
-"skillOverrides": { "slop-translator": "on" },
+"skillOverrides": { "slop-translator": "user-invocable-only" },
 "hooks": { "UserPromptSubmit": [ { "hooks": [ { "type": "command",
   "command": "C:/Users/<you>/AppData/Local/Programs/Python/Python311/python.exe",
   "args": ["-I", "C:/Users/<you>/.claude/hooks/slop_translator_hook.py"], "timeout": 10 } ] } ] }
 ```
 
-`"on"` translates every prompt of six or more words (slash commands and short prompts are left
-alone); `"off"` turns the skill and the hook off. The change applies from the next prompt.
+`"user-invocable-only"` translates every prompt of six or more words locally (slash commands and short
+prompts are left alone) and keeps the skill for `/slop-translator` only, so Claude never spends tokens
+on it by itself; `"off"` turns the skill and the hook off. The change applies from the next prompt.
+The model loads when you finish dictating; a typed prompt sent while it is unloaded is not translated
+(it has 5 seconds) but loads it for the next one.
 
 ## Credits
 

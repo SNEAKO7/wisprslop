@@ -20,6 +20,7 @@ switch (args[0].ToLowerInvariant())
     case "unmute": return Simple("unmute");
     case "repeat": return Simple("repeat");
     case "details": return Simple("details");
+    case "translate": return Translate(rest);
     case "ping": return Simple("ping");
     case "status": return Status(rest);
     case "digest": return DigestCmd(rest);
@@ -41,6 +42,7 @@ static int Usage()
           wback stop                     Stop speaking
           wback repeat                   Say the last thing again (the summary)
           wback details                  Read the full reply behind the last summary
+          wback translate <text|->       Rewrite a rough prompt clearly with the local model
           wback status [--speak]         What every Claude session is doing
           wback mute | unmute
           wback ping                     Check the tray app is running
@@ -62,6 +64,15 @@ static int Say(string[] a)
     if (text == "-" || text.Length == 0) text = Console.In.ReadToEnd();
     var reply = PipeClient.Send("say", new Dictionary<string, string> { ["text"] = text, ["force"] = force ? "1" : "0" }, waitForReply: true, connectTimeoutMs: 1000);
     return Report(reply);
+}
+
+// Prints the local model's translation of a prompt (argument or stdin); exit 1 when there is none.
+static int Translate(string[] a)
+{
+    var reply = PipeClient.Send("translate", new Dictionary<string, string> { ["text"] = ReadArgOrStdin(a) }, waitForReply: true, connectTimeoutMs: 1000);
+    if (string.IsNullOrWhiteSpace(reply)) return 1;
+    Console.WriteLine(reply);
+    return 0;
 }
 
 static int Simple(string cmd) => Report(PipeClient.Send(cmd, waitForReply: true, connectTimeoutMs: 1000));

@@ -59,6 +59,7 @@ public partial class PillWindow : Window
     private int? _hz;             // its refresh rate; every animation runs at it
     private bool _live;           // per-frame updates on (bars, dots, captions)
     private TimeSpan _lastFrame;
+    private readonly Brush? _captionFade; // top fade, only while the captions overflow
 
     /// <summary>Supplies the current microphone level while recording.</summary>
     public Func<float> LevelSource { get; set; } = () => 0f;
@@ -108,13 +109,19 @@ public partial class PillWindow : Window
             RefreshGlass();
         };
 
-        // Older lines glide up as a new line wraps in at the bottom.
+        // Captions sit centred while they fit; once they overflow, the newest line stays at the bottom and older
+        // lines scroll up under a top fade. Either way, lines glide up as a new one wraps in.
+        _captionFade = CaptionHost.OpacityMask;
+        CaptionHost.OpacityMask = null;
+        CaptionHost.SizeChanged += (_, _) => FitCaption();
         Caption.SizeChanged += (_, e) =>
         {
+            var centred = Caption.VerticalAlignment == VerticalAlignment.Center;
+            FitCaption();
             var grew = e.NewSize.Height - e.PreviousSize.Height;
             if (_state == State.Talking && e.PreviousSize.Height > 0 && grew > 0)
                 CaptionShift.BeginAnimation(TranslateTransform.YProperty,
-                    Paced(new DoubleAnimation(grew, 0, new Duration(TimeSpan.FromMilliseconds(200))) { EasingFunction = Ease }));
+                    Paced(new DoubleAnimation(centred ? grew / 2 : grew, 0, new Duration(TimeSpan.FromMilliseconds(200))) { EasingFunction = Ease }));
         };
 
         Pill.MouseEnter += (_, _) => { if (_state == State.Idle) ShowHint(); };
@@ -324,6 +331,13 @@ public partial class PillWindow : Window
         if (_state is State.Idle or State.Hint) IdleClicked?.Invoke();
         else if (_state is State.Recording or State.HandsFree) StopClicked?.Invoke(); // click again = finish and insert
         else if (_talking) TalkClicked?.Invoke();
+    }
+
+    private void FitCaption()
+    {
+        var overflow = Caption.ActualHeight > CaptionHost.ActualHeight + 0.5;
+        Caption.VerticalAlignment = overflow ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+        CaptionHost.OpacityMask = overflow ? _captionFade : null;
     }
 
     private void SetButtons(bool visible)
