@@ -86,6 +86,24 @@ public sealed class TrayIcon : IDisposable
         };
     }
 
+    /// <summary>Adds an item at the top of the menu, under the status lines.</summary>
+    public void AddAtTop(Forms.ToolStripItem item)
+    {
+        var menu = _icon.ContextMenuStrip!;
+        var firstSeparator = menu.Items.OfType<Forms.ToolStripSeparator>().First();
+        menu.Items.Insert(menu.Items.IndexOf(firstSeparator) + 1, item);
+    }
+
+    /// <summary>Opens this menu at the mouse, as a right-click on the tray icon does.</summary>
+    public void ShowMenu()
+    {
+        // NotifyIcon's own routine brings its window to the front first, so the menu closes when you click elsewhere.
+        var show = typeof(Forms.NotifyIcon).GetMethod("ShowContextMenu",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        if (show is not null) show.Invoke(_icon, null);
+        else _icon.ContextMenuStrip!.Show(Forms.Cursor.Position);
+    }
+
     /// <summary>Adds a submenu (Talk back) after the dictation options.</summary>
     public void AddSubmenu(Forms.ToolStripMenuItem item)
     {

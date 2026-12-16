@@ -201,8 +201,9 @@ Better words: "looks kinda broken on my phone" → responsive layout bug
   "args": ["-I", "C:/Users/<you>/.claude/hooks/slop_translator_hook.py"], "timeout": 10 } ] } ] }
 ```
 
-`"off"` keeps Claude from ever running the skill itself. Turn the local translator on or off from Wispr
-Slop's tray menu, **Translate my prompts (local AI)** (`TranslatePrompts`); it applies from the next prompt.
+`"off"` keeps Claude from ever running the skill itself. Turn the local translator on or off with
+**Slop translator (local AI, no Claude tokens)** at the top of Wispr Slop's menu (right-click the pill or
+the tray icon), or `TranslatePrompts` in the settings file; it applies from the next prompt.
 Prompts of 6 to 400 words are translated; slash commands, short prompts and long pastes are left alone.
 A warm model answers in 1 to 3 seconds and loads when you finish dictating; from cold it has 7 seconds,
 and a prompt it misses still loads it for the next one.

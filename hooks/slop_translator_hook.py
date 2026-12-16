@@ -4,7 +4,8 @@ Each prompt of 6 to 400 words goes to Wispr Slop's local model (`wback translate
 rewrites it as a senior developer would; the result ("Intent", "Translated", "Done when", "Better words") is
 shown to you as a hook message. Nothing is added to Claude's context and Claude is not asked to translate.
 
-On/off: Wispr Slop's tray menu, "Translate my prompts (local AI)" (TranslatePrompts in ~/.wispr-back/settings.json).
+On/off: "Slop translator (local AI, no Claude tokens)" at the top of Wispr Slop's menu (right-click the pill or the
+tray icon), or TranslatePrompts in ~/.wispr-back/settings.json.
 The Claude skill of the same name is separate and can stay off ("skillOverrides": { "slop-translator": "off" }).
 Prints nothing when switched off, for slash commands, for very short or very long prompts (pasted logs, code), or
 when Wispr Slop or its model is not ready.

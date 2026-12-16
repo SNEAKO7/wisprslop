@@ -77,6 +77,9 @@ public partial class PillWindow : Window
     /// <summary>The pill was clicked while talking (= stop speaking).</summary>
     public event Action? TalkClicked;
 
+    /// <summary>The pill was right-clicked: open Wispr Slop's menu.</summary>
+    public event Action? MenuRequested;
+
     public PillWindow()
     {
         InitializeComponent();
@@ -127,6 +130,7 @@ public partial class PillWindow : Window
         Pill.MouseEnter += (_, _) => { if (_state == State.Idle) ShowHint(); };
         Pill.MouseLeave += (_, _) => { if (_state == State.Hint) ShowIdle(); };
         Pill.MouseLeftButtonUp += OnPillClicked;
+        Pill.MouseRightButtonUp += (_, e) => { e.Handled = true; MenuRequested?.Invoke(); };
 
         CancelButton.Click += (_, _) => CancelClicked?.Invoke();
         StopButton.Click += (_, _) => StopClicked?.Invoke();

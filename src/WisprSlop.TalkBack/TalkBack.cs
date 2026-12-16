@@ -318,6 +318,10 @@ public sealed class TalkBack : IDisposable
 
     // ----- menu -----
 
+    /// <summary>The prompt translator's on/off for the top of the host's menu. Call once, on the UI thread.</summary>
+    public Forms.ToolStripMenuItem BuildTranslatorToggle() =>
+        Toggle("Slop translator (local AI, no Claude tokens)", () => _settings.TranslatePrompts, v => _settings.TranslatePrompts = v);
+
     /// <summary>The "Talk back" submenu for the host's tray menu. Call once, on the UI thread.</summary>
     public Forms.ToolStripMenuItem BuildMenu()
     {
@@ -344,7 +348,6 @@ public sealed class TalkBack : IDisposable
         items.Add(Toggle("Read replies of the chat I'm in", () => st.ReadActiveReplies, v => st.ReadActiveReplies = v));
         items.Add(Toggle($"Summarise replies (full text with {st.HotkeyDetails})", () => Narrator.SummaryMode(st), v => st.ReplyMode = v ? "summary" : "full"));
         items.Add(Toggle("Natural speech (local AI)", () => st.NaturalSpeech, v => st.NaturalSpeech = v));
-        items.Add(Toggle("Translate my prompts (local AI)", () => st.TranslatePrompts, v => st.TranslatePrompts = v));
         items.Add(Toggle("One line when another session finishes", () => st.AnnounceOtherSessions, v => st.AnnounceOtherSessions = v));
         items.Add(Toggle("Tell me when a session needs me", () => st.AnnounceNeedsYou, v => st.AnnounceNeedsYou = v));
         items.Add(Toggle("Announce subagents", () => st.AnnounceSubagents, v => st.AnnounceSubagents = v));

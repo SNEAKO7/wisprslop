@@ -66,6 +66,7 @@ public partial class App : Application
         _pill.ShowIdle();
 
         _tray = new TrayIcon(_settings, () => _lastText, ApplySettings, Quit);
+        _pill.MenuRequested += () => _tray.ShowMenu();
         StartTalkBack();
 
         Log.Info("Starting Wispr Slop");
@@ -233,6 +234,7 @@ public partial class App : Application
             _pill.CaptionSource = () => _talk.Caption;
             _pill.TalkClicked += () => _talk.StopAll();
             _tray!.AddSubmenu(_talk.BuildMenu());
+            _tray.AddAtTop(_talk.BuildTranslatorToggle());
             _talk.Start();
         }
         catch (Exception ex)
