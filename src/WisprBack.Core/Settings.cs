@@ -36,6 +36,9 @@ public sealed class Settings
     /// <summary>Replies up to this many spoken words are said whole in summary mode; the opening used for longer ones is capped here.</summary>
     public int SummaryMaxWords { get; set; } = 45;
 
+    /// <summary>Rewrite spoken summaries into casual speech with a small local AI model (needs its download and a GPU).</summary>
+    public bool NaturalSpeech { get; set; } = true;
+
     /// <summary>One line when another session finishes.</summary>
     public bool AnnounceOtherSessions { get; set; } = true;
 

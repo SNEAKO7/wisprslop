@@ -42,7 +42,7 @@ wslop transcribe meeting.m4a -v # files too, with timing
 ## Talk back
 
 Wispr Slop also talks: it reads Claude Code's replies out loud and tells you when any session,
-agent or project needs you. Offline, CPU only, so it stays out of the way of Whisper's GPU model.
+agent or project needs you. Offline; the voice runs on the CPU, so it stays out of the way of Whisper's GPU model.
 
 | When | You hear |
 |---|---|
@@ -53,6 +53,15 @@ agent or project needs you. Offline, CPU only, so it stays out of the way of Whi
 
 Write or dictate in Hindi or Hinglish and Claude answers the same way; the voice reads Devanagari
 with its Hindi model and Roman text in English.
+
+**Natural speech.** Before a summary is read aloud, a small AI model on your own PC (Qwen3.5-2B,
+Apache-2.0, run by llama.cpp) rewrites it the way a colleague would say it: short, casual, without
+hashes or file paths, and keeping what isn't done yet. It loads when you send a prompt, uses about
+1.3 GB of GPU memory and adds about 1-2 s per reply, and unloads after 3 idle minutes, so nothing
+runs while you're idle. It waits for dictation and never runs alongside it. If the result looks
+wrong (a new number, a dropped "not done", too long or too short) or takes more than 3 s, the summary
+is read as written. English and Hinglish are rewritten; Hindi is read as written. The installer
+downloads it once (about 1.3 GB); turn it off in the tray menu or with `"NaturalSpeech": false`.
 
 While it speaks, the glass pill grows from the idle bar into a small caption widget that shows
 the words as they are spoken. Click it to stop. Hold **Ctrl + Space** to dictate and the voice
@@ -96,6 +105,7 @@ Talk-back settings live in `%USERPROFILE%\.wispr-back\settings.json`:
 | `ReadActiveReplies` | `true` | Read replies of the chat you are in |
 | `ReplyMode` | `"summary"` | `"summary"`: say a short summary (full text with Ctrl + Alt + D). `"full"`: read the whole reply |
 | `SummaryMaxWords` | `45` | Replies up to this many spoken words are said whole; the opening used for longer ones stops here |
+| `NaturalSpeech` | `true` | Rewrite summaries into casual speech with the local model before reading them |
 | `AnnounceOtherSessions` | `true` | One line when another session finishes |
 | `AnnounceNeedsYou` | `true` | Speak permission prompts and questions |
 | `AnnounceSubagents` | `false` | One line per finished subagent |
@@ -184,5 +194,5 @@ alone); `"off"` turns the skill and the hook off. The change applies from the ne
 ## Credits
 
 Whisper (MIT, OpenAI) · whisper.cpp (MIT) · Whisper.net (MIT) · NAudio (MIT) ·
-Supertonic 3 (OpenRAIL-M, Supertone) · sherpa-onnx (Apache-2.0).
+Supertonic 3 (OpenRAIL-M, Supertone) · sherpa-onnx (Apache-2.0) · llama.cpp (MIT) · Qwen3.5-2B (Apache-2.0, Qwen).
 The skill builds on ideas from the MIT-licensed pstack skills by Lauren Tan.

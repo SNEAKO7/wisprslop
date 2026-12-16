@@ -6,6 +6,8 @@
   - Adds a Start Menu shortcut and starts it with Windows (untick in the tray menu)
   - Adds the install folder to your user PATH so `wslop` and `wback` work in any new terminal
   - Downloads the talk-back voice (Supertonic 3, about 145 MB) once to %USERPROFILE%\.wispr-back\models
+  - Downloads natural speech once: llama.cpp's llama-server (Vulkan, about 30 MB) to %USERPROFILE%\.wispr-back\llama.cpp
+    and the Qwen3.5-2B model (about 1.3 GB) to %USERPROFILE%\.wispr-back\models\qwen3.5-2b
   - Points Claude Code's hooks at wback.exe in %USERPROFILE%\.claude\settings.json (backed up first;
     skip with -NoHooks, undo with: wback uninstall) and copies the catch-up skill to %USERPROFILE%\.claude\skills
   - Removes the old separate Wispr Back app (%LOCALAPPDATA%\Programs\WisprBack) if it is there
@@ -83,6 +85,55 @@ if ($missing) {
         }
     }
     finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+# Natural speech: a small local model rewrites each spoken summary into casual speech. llama.cpp's llama-server
+# (MIT) runs it on the GPU as a child process of the app; the model is Qwen3.5-2B (Apache-2.0). Both pinned and
+# checked by SHA-256. A failed download only leaves natural speech off (the summary is then read as written).
+$llamaBuild = 'b13360'
+$llamaDir = Join-Path $env:USERPROFILE '.wispr-back\llama.cpp'
+$llamaUrl = "https://github.com/ggml-org/llama.cpp/releases/download/$llamaBuild/llama-$llamaBuild-bin-win-vulkan-x64.zip"
+$llamaSha = '0c9be39224df80994316990d20d42249eea369fd5d106ed3241ba9f70232d80e'
+$llamaFiles = 'llama-server.exe', 'llama-server-impl.dll', 'llama-common.dll', 'llama.dll', 'mtmd.dll',
+              'ggml.dll', 'ggml-base.dll', 'ggml-vulkan.dll', 'ggml-cpu-*.dll', 'libomp.dll', 'LICENSE-LLVM-OpenMP'
+$llmDir = Join-Path $env:USERPROFILE '.wispr-back\models\qwen3.5-2b'
+$llmFile = 'Qwen3.5-2B-Q4_K_M.gguf'
+$llmUrl = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/$llmFile"
+$llmSha = 'aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223'
+try {
+    if ((Get-Content (Join-Path $llamaDir 'build.txt') -ErrorAction SilentlyContinue) -ne $llamaBuild) {
+        Write-Host "Downloading llama.cpp $llamaBuild for natural speech (about 30 MB)..."
+        $tmp = Join-Path $env:TEMP ('wisprslop-llama-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            $zip = Join-Path $tmp 'llama.zip'
+            curl.exe -L --fail --retry 5 --retry-all-errors -o $zip $llamaUrl
+            if ($LASTEXITCODE -ne 0) { throw 'downloading llama.cpp failed' }
+            if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $llamaSha) { throw 'the llama.cpp download does not match its checksum' }
+            $x = Join-Path $tmp 'x'
+            Expand-Archive $zip $x
+            if (Test-Path $llamaDir) { Remove-Item $llamaDir -Recurse -Force }
+            New-Item -ItemType Directory $llamaDir | Out-Null
+            foreach ($f in $llamaFiles) { Copy-Item (Join-Path $x $f) $llamaDir }
+            curl.exe -L --fail -s -o (Join-Path $llamaDir 'LICENSE') "https://raw.githubusercontent.com/ggml-org/llama.cpp/$llamaBuild/LICENSE"
+            Set-Content (Join-Path $llamaDir 'build.txt') $llamaBuild
+        }
+        finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    $llmPath = Join-Path $llmDir $llmFile
+    if (-not (Test-Path $llmPath)) {
+        Write-Host 'Downloading the natural-speech model (Qwen3.5-2B, about 1.3 GB)...'
+        New-Item -ItemType Directory -Force $llmDir | Out-Null
+        $part = "$llmPath.part"
+        curl.exe -L --fail --retry 5 --retry-all-errors -C - -o $part $llmUrl
+        if ($LASTEXITCODE -ne 0) { throw 'downloading the model failed (re-run to resume)' }
+        if ((Get-FileHash $part -Algorithm SHA256).Hash -ne $llmSha) { Remove-Item $part -Force; throw 'the model does not match its checksum' }
+        Move-Item $part $llmPath -Force
+        curl.exe -L --fail -s -o (Join-Path $llmDir 'LICENSE') 'https://huggingface.co/Qwen/Qwen3.5-2B/raw/main/LICENSE'
+    }
+}
+catch {
+    Write-Host "Natural speech is not installed: $($_.Exception.Message). Summaries are read as written; re-run to try again." -ForegroundColor Yellow
 }
 
 # Claude hooks for every session and agent (re-points any older wback.exe entries to this one).

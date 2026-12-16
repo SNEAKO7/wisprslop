@@ -24,6 +24,7 @@ public sealed class TalkBack : IDisposable
     private Mutex? _appMutex;
     private bool _ownsAppMutex;
     private Speaker? _speaker;
+    private SpokenRewriter? _rewriter;
     private PipeServer? _pipe;
     private Hotkeys? _hotkeys;
     private FileSystemWatcher? _settingsWatcher;
@@ -80,7 +81,8 @@ public sealed class TalkBack : IDisposable
         // Rebuild what every session was doing from the last 12 hours of events, so status works at once.
         foreach (var ev in EventLog.ReadSince(DateTimeOffset.Now.AddHours(-12))) _board.Apply(ev);
 
-        _speaker = new Speaker(_settings) { MicCheck = MicCheck };
+        _rewriter = new SpokenRewriter { GpuBusy = Dictating };
+        _speaker = new Speaker(_settings) { MicCheck = MicCheck, Rewriter = _rewriter };
         _speaker.CurrentChanged += _ => _ui.BeginInvoke(() => RefreshStatus());
         _speaker.PlayingChanged += on => _ui.BeginInvoke(() =>
         {
@@ -200,6 +202,12 @@ public sealed class TalkBack : IDisposable
         }
         if (ev.Event == "Interrupt") _speaker?.StopSession(s.Id);
 
+        // Keep the natural-speech model loaded while the chat you're in works (every hook re-arms its idle unload),
+        // so a turn longer than the unload time doesn't end in a cold start past the rewrite's time limit.
+        if (!_settings.Muted && _settings.NaturalSpeech && Narrator.SummaryMode(_settings)
+            && ev.Event is not ("SessionEnd" or "Interrupt") && _board.Foreground?.Id == s.Id)
+            _rewriter?.Warm();
+
         RefreshStatus();
         if (_settings.Muted) return;
         if (Narrator.Decide(ev, _board, _settings) is { } u) _speaker?.Enqueue(u);
@@ -318,6 +326,7 @@ public sealed class TalkBack : IDisposable
 
         items.Add(Toggle("Read replies of the chat I'm in", () => st.ReadActiveReplies, v => st.ReadActiveReplies = v));
         items.Add(Toggle($"Summarise replies (full text with {st.HotkeyDetails})", () => Narrator.SummaryMode(st), v => st.ReplyMode = v ? "summary" : "full"));
+        items.Add(Toggle("Natural speech (local AI)", () => st.NaturalSpeech, v => st.NaturalSpeech = v));
         items.Add(Toggle("One line when another session finishes", () => st.AnnounceOtherSessions, v => st.AnnounceOtherSessions = v));
         items.Add(Toggle("Tell me when a session needs me", () => st.AnnounceNeedsYou, v => st.AnnounceNeedsYou = v));
         items.Add(Toggle("Announce subagents", () => st.AnnounceSubagents, v => st.AnnounceSubagents = v));
@@ -447,6 +456,7 @@ public sealed class TalkBack : IDisposable
         _settingsWatcher?.Dispose();
         _reloadDebounce?.Stop();
         _speaker?.Dispose();
+        _rewriter?.Dispose();
         if (_appMutex is not null)
         {
             if (_ownsAppMutex)

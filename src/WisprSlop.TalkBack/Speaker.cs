@@ -76,6 +76,9 @@ internal sealed class Speaker : IDisposable
 
     public Utterance? Current { get; private set; }
     public Utterance? LastSpoken { get; private set; }
+
+    /// <summary>Turns reply summaries into casual speech before they are spoken (null: read as written).</summary>
+    public SpokenRewriter? Rewriter { get; set; }
     public bool IsLoaded => _tts is not null;
 
     /// <summary>Words of the current utterance heard so far (the last <see cref="CaptionWords"/>); "" when nothing plays.</summary>
@@ -206,6 +209,14 @@ internal sealed class Speaker : IDisposable
         try
         {
             var tts = TryLoad() ?? throw new InvalidOperationException("Voice model is not available");
+            var text = u.Text;
+            if (u.Kind == "reply" && _settings.NaturalSpeech && Narrator.SummaryMode(_settings) && Rewriter is { } rw)
+            {
+                // Say the summary the way a person would; any failure gives back the summary unchanged.
+                text = SpeechText.ForSpeech(rw.RewriteAsync(u.Text, u.Lang, cts.Token).GetAwaiter().GetResult(), 0, u.Lang);
+                if (cts.IsCancellationRequested) return;
+                LastSpoken = u with { Text = text }; // Repeat says the same words without the model
+            }
             var format = WaveFormat.CreateIeeeFloatWaveFormat(tts.SampleRate, 1);
             var buffer = new BufferedWaveProvider(format)
             {
@@ -229,7 +240,7 @@ internal sealed class Speaker : IDisposable
             }
 
             long buffered = 0;
-            foreach (var chunk in SpeechText.ChunksForSynthesis(u.Text))
+            foreach (var chunk in SpeechText.ChunksForSynthesis(text))
             {
                 while (started && !cts.IsCancellationRequested && buffer.BufferedDuration.TotalSeconds > AheadSeconds)
                 {
