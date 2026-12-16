@@ -1,9 +1,10 @@
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using WisprSlop.Core;
 
@@ -11,7 +12,7 @@ namespace WisprSlop.UI;
 
 /// <summary>
 /// The floating dictation pill. A thin idle bar at the bottom of the screen that grows into
-/// a live waveform while you talk, and into a small caption widget while Wispr Slop speaks.
+/// a live waveform while you talk, and into a small caption card while Wispr Slop speaks.
 /// It never takes keyboard focus, so the app you are dictating into (editor, browser,
 /// terminal) keeps its caret.
 /// </summary>
@@ -19,21 +20,45 @@ public partial class PillWindow : Window
 {
     private enum State { Idle, Hint, Recording, HandsFree, Processing, Message, Talking }
 
-    /// <summary>Width of the talking widget (voice bars + one line of captions).</summary>
-    private const double TalkWidth = 280;
+    // Talking card: a small portrait card, iOS-widget style.
+    private const double CardWidth = 240;
+    private const double CardHeight = 260;
+    private const double CardRadius = 24;
+    private const int CaptionKeepChars = 1500; // past this, older text is dropped (it is long gone above the fade)
+    private const int CaptionTrimTo = 900;
+    private const int OpenGlassMs = 33;    // glass refresh while open (~30 fps; skipped when nothing changed behind)
+    private const int IdleGlassMs = 1000;  // the idle bar only needs its tone kept right
 
     private static readonly Duration Anim = new(TimeSpan.FromMilliseconds(180));
+    private static readonly Duration ToneFade = new(TimeSpan.FromMilliseconds(220));
     private static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
 
-    private readonly DispatcherTimer _frame;
+    // Content and edge colours for a light backdrop (dark ink) and a dark one (white ink).
+    private static readonly Color InkOnLight = Color.FromRgb(0x1D, 0x1D, 0x1F), InkOnDark = Colors.White;
+    private static readonly Color ErrorOnLight = Color.FromRgb(0xD7, 0x26, 0x1E), ErrorOnDark = Color.FromRgb(0xFF, 0x8A, 0x80);
+    private static readonly Color EdgeOnLight = Color.FromArgb(0x73, 0, 0, 0), EdgeOnDark = Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF);
+    private static readonly Color VignetteOnLight = Color.FromArgb(0x2E, 0, 0, 0), VignetteOnDark = Color.FromArgb(0x2E, 0xFF, 0xFF, 0xFF);
+
     private readonly DispatcherTimer _messageTimer;
+    private readonly SolidColorBrush _ink = new(InkOnLight);
+    private readonly SolidColorBrush _errorInk = new(ErrorOnLight);
+    private readonly SolidColorBrush _edge = new(EdgeOnLight);
+    private readonly SolidColorBrush _vignette = new(VignetteOnLight);
+    private readonly ImageBrush _glassBrush = new() { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
     private State _state = State.Idle;
     private string _hotkeyLabel = "Ctrl + Space";
     private bool _showIdleBar = true;
     private bool _talking;        // a talk session is on (possibly behind a message)
-    private string? _caption;     // caption string last laid out
-    private IntPtr _hwnd;
+    private string? _caption;     // caption string last shown
+    private int _captionStart;    // where the shown part of the caption starts
+    private bool _onDark;         // the backdrop is dark: white content and edges
     private bool _glassVisible = true;
+    private GlassBackdrop? _backdrop;
+    private IntPtr _hwnd;
+    private IntPtr _monitor;      // monitor the pill is on
+    private int? _hz;             // its refresh rate; every animation runs at it
+    private bool _live;           // per-frame updates on (bars, dots, captions)
+    private TimeSpan _lastFrame;
 
     /// <summary>Supplies the current microphone level while recording.</summary>
     public Func<float> LevelSource { get; set; } = () => 0f;
@@ -41,7 +66,7 @@ public partial class PillWindow : Window
     /// <summary>Supplies the current voice level (0..1) while speaking.</summary>
     public Func<float> TalkLevelSource { get; set; } = () => 0f;
 
-    /// <summary>Supplies the words spoken so far; the pill shows the tail that fits.</summary>
+    /// <summary>Supplies the words spoken so far; the card shows the most recent lines.</summary>
     public Func<string> CaptionSource { get; set; } = () => "";
 
     public event Action? IdleClicked;
@@ -55,10 +80,15 @@ public partial class PillWindow : Window
     {
         InitializeComponent();
 
-        Talk.Width = TalkWidth - 2; // inside the 1 px hairline on each side
-
-        _frame = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
-        _frame.Tick += (_, _) => OnFrame();
+        Talk.Width = CardWidth - 2;   // inside the 1 px hairline on each side
+        Talk.Height = CardHeight - 2;
+        Pill.BorderBrush = _edge;
+        Vignette.BorderBrush = _vignette;
+        Label.Foreground = _ink;
+        Caption.Foreground = _ink;
+        Bars.Fill = _ink;
+        TalkBars.Fill = _ink;
+        CancelGlyph.Stroke = _ink;
 
         _messageTimer = new DispatcherTimer();
         _messageTimer.Tick += (_, _) =>
@@ -69,13 +99,22 @@ public partial class PillWindow : Window
 
         Pill.SizeChanged += (_, _) =>
         {
-            var r = Pill.ActualHeight / 2;
+            // A capsule while short, an iOS-widget card once tall.
+            var r = Math.Min(Pill.ActualHeight / 2, CardRadius);
             Pill.CornerRadius = new CornerRadius(r);
-            // The sheen covers the upper ~55% and follows the capsule's curve.
-            Sheen.Height = Math.Max(0, Pill.ActualHeight * 0.55 - 1);
-            Sheen.CornerRadius = new CornerRadius(r, r, 0, 0);
-            Rim.CornerRadius = new CornerRadius(Math.Max(0, r - 1));
-            UpdateGlass();
+            var ri = Math.Max(0, r - 1);
+            Inner.Clip = new RectangleGeometry(new Rect(0, 0, Inner.ActualWidth, Inner.ActualHeight), ri, ri);
+            Vignette.CornerRadius = new CornerRadius(ri + 3);
+            RefreshGlass();
+        };
+
+        // Older lines glide up as a new line wraps in at the bottom.
+        Caption.SizeChanged += (_, e) =>
+        {
+            var grew = e.NewSize.Height - e.PreviousSize.Height;
+            if (_state == State.Talking && e.PreviousSize.Height > 0 && grew > 0)
+                CaptionShift.BeginAnimation(TranslateTransform.YProperty,
+                    Paced(new DoubleAnimation(grew, 0, new Duration(TimeSpan.FromMilliseconds(200))) { EasingFunction = Ease }));
         };
 
         Pill.MouseEnter += (_, _) => { if (_state == State.Idle) ShowHint(); };
@@ -89,11 +128,25 @@ public partial class PillWindow : Window
         {
             _hwnd = new WindowInteropHelper(this).Handle;
             MakeNonActivating();
-            CreateGlass();
+            ReadRefreshRate();
+            HwndSource.FromHwnd(_hwnd).AddHook(WndProc);
+            StartGlass();
         };
         Loaded += (_, _) => PlaceAtBottomCenter();
-        LocationChanged += (_, _) => UpdateGlass();
-        IsVisibleChanged += (_, _) => UpdateGlass();
+        LocationChanged += (_, _) =>
+        {
+            if (MonitorFromWindow(_hwnd, MonitorDefaultToNearest) != _monitor) ReadRefreshRate();
+            RefreshGlass();
+        };
+        IsVisibleChanged += (_, _) => RefreshGlass();
+        DpiChanged += (_, _) =>
+        {
+            // Moved to a screen with other scaling (WPF has already rescaled the window).
+            ReadRefreshRate();
+            if (_backdrop != null) CreateBackdrop();
+            PlaceAtBottomCenter();
+        };
+        Closed += (_, _) => { SetLive(false); _backdrop?.Dispose(); };
     }
 
     public void Configure(string hotkeyLabel, bool showIdleBar)
@@ -107,7 +160,7 @@ public partial class PillWindow : Window
     {
         _state = State.Idle;
         _talking = false;
-        _frame.Stop();
+        SetLive(false);
         Bars.Visual = PillVisual.None;
         SetButtons(false);
         Fade(Live, 0);
@@ -127,7 +180,7 @@ public partial class PillWindow : Window
         Fade(Talk, 0);
         Fade(Live, 1);
         Resize(handsFree ? 152 : 104, 34, 1);
-        _frame.Start();
+        SetLive(true);
         EnsureOnTop();
     }
 
@@ -141,23 +194,21 @@ public partial class PillWindow : Window
         Fade(Talk, 0);
         Fade(Live, 1);
         Resize(104, 34, 1);
-        _frame.Start();
+        SetLive(true);
     }
 
     /// <summary>
     /// Shows a short status line, then returns to idle after <paramref name="ms"/> (0 = stay).
-    /// If a talk session is on, it returns to the talking widget instead.
+    /// If a talk session is on, it returns to the talking card instead.
     /// </summary>
     public void ShowMessage(string text, bool isError = false, int ms = 2600)
     {
         _state = State.Message;
-        _frame.Stop();
+        SetLive(false);
         Bars.Visual = PillVisual.None;
         SetButtons(false);
         Label.Text = text;
-        Label.Foreground = new System.Windows.Media.SolidColorBrush(isError
-            ? System.Windows.Media.Color.FromRgb(0xD7, 0x26, 0x1E)
-            : System.Windows.Media.Color.FromRgb(0x1D, 0x1D, 0x1F));
+        Label.Foreground = isError ? _errorInk : _ink;
         Fade(Live, 0);
         Fade(Talk, 0);
         Fade(Label, 1);
@@ -172,14 +223,14 @@ public partial class PillWindow : Window
         }
     }
 
-    /// <summary>Grows the pill into the talking widget: voice bars plus live captions.</summary>
+    /// <summary>Grows the pill into the talking card: voice bars plus live captions.</summary>
     public void ShowTalking()
     {
         _talking = true;
         EnterTalking();
     }
 
-    /// <summary>Ends the talk session; returns to idle only if the talking widget is showing.</summary>
+    /// <summary>Ends the talk session; returns to idle only if the talking card is showing.</summary>
     public void StopTalking()
     {
         _talking = false;
@@ -196,8 +247,8 @@ public partial class PillWindow : Window
         Fade(Label, 0);
         Fade(Live, 0);
         Fade(Talk, 1);
-        Resize(TalkWidth, 34, 1);
-        _frame.Start();
+        Resize(CardWidth, CardHeight, 1);
+        SetLive(true);
         EnsureOnTop();
     }
 
@@ -205,54 +256,73 @@ public partial class PillWindow : Window
     {
         _state = State.Hint;
         Label.Text = $"Hold {_hotkeyLabel} to dictate · click for hands-free";
-        Label.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3A, 0x3A, 0x3C));
+        Label.Foreground = _ink;
         Fade(Label, 1);
         Resize(Math.Clamp(MeasureText(Label.Text) + 32, 120, 360), 30, 1);
     }
 
-    private void OnFrame()
+    /// <summary>
+    /// Per-frame updates (bars, dots, captions) ride WPF's own render loop, so they move at the
+    /// display's refresh rate; subscribed only while recording, transcribing or talking.
+    /// </summary>
+    private void SetLive(bool on)
     {
-        if (_state == State.Talking)
-        {
-            TalkBars.Tick(TalkLevelSource());
-            UpdateCaption();
-        }
-        else Bars.Tick(LevelSource());
+        if (on == _live) return;
+        _live = on;
+        _lastFrame = TimeSpan.Zero;
+        if (on) CompositionTarget.Rendering += OnRendering;
+        else CompositionTarget.Rendering -= OnRendering;
     }
 
-    /// <summary>Live-caption style: the last words that fit on the line, "…" when the front was dropped.</summary>
+    private void OnRendering(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        if (now == _lastFrame) return; // raised more than once for the same frame
+        var dt = _lastFrame == TimeSpan.Zero ? 1.0 / (_hz ?? 60) : Math.Min(0.1, (now - _lastFrame).TotalSeconds);
+        _lastFrame = now;
+
+        if (_state == State.Talking)
+        {
+            TalkBars.Tick(TalkLevelSource(), dt);
+            UpdateCaption();
+        }
+        else Bars.Tick(LevelSource(), dt);
+    }
+
+    /// <summary>Shows the words spoken so far; the card's layout keeps the newest lines in view.</summary>
     private void UpdateCaption()
     {
         var text = CaptionSource() ?? "";
         if (text == _caption) return;
-        var max = Caption.ActualWidth;
-        if (max <= 0) return; // not laid out yet; try again next frame
         _caption = text;
 
-        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var words = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (words.Length == 0)
         {
             // Voice still loading.
+            _captionStart = 0;
             Caption.Text = "…";
             Caption.Opacity = 0.4;
             return;
         }
         Caption.Opacity = 1;
 
-        var from = words.Length - 1;
-        while (from > 0 && Measure(Caption, Tail(words, from - 1)) <= max) from--;
-        var line = Tail(words, from);
-        // A single word wider than the line (a URL, say): keep its end.
-        while (line.Length > 1 && Measure(Caption, line) > max) line = "…" + line[2..];
-        Caption.Text = line;
+        // Keep layout cheap on long replies: drop old text in one rare jump, at a word start,
+        // long after it has scrolled away under the fade.
+        if (_captionStart > words.Length) _captionStart = 0; // a new reply
+        if (words.Length - _captionStart > CaptionKeepChars)
+        {
+            var cut = words.IndexOf(' ', words.Length - CaptionTrimTo);
+            _captionStart = cut < 0 ? words.Length - CaptionTrimTo : cut + 1;
+        }
+        Caption.Text = words[_captionStart..];
     }
-
-    private static string Tail(string[] words, int from) =>
-        (from > 0 ? "… " : "") + string.Join(' ', words, from, words.Length - from);
 
     private void OnPillClicked(object sender, MouseButtonEventArgs e)
     {
+        // Clicks on the Cancel/Stop buttons are handled by the buttons and never reach here.
         if (_state is State.Idle or State.Hint) IdleClicked?.Invoke();
+        else if (_state is State.Recording or State.HandsFree) StopClicked?.Invoke(); // click again = finish and insert
         else if (_talking) TalkClicked?.Invoke();
     }
 
@@ -265,28 +335,62 @@ public partial class PillWindow : Window
 
     private void Resize(double width, double height, double opacity)
     {
-        Pill.BeginAnimation(WidthProperty, new DoubleAnimation(width, Anim) { EasingFunction = Ease });
-        Pill.BeginAnimation(HeightProperty, new DoubleAnimation(height, Anim) { EasingFunction = Ease });
-        Pill.BeginAnimation(OpacityProperty, new DoubleAnimation(opacity, Anim) { EasingFunction = Ease });
+        // Only the pill inside the fixed-size window animates; the window itself never moves or resizes.
+        Pill.BeginAnimation(WidthProperty, Paced(new DoubleAnimation(width, Anim) { EasingFunction = Ease }));
+        Pill.BeginAnimation(HeightProperty, Paced(new DoubleAnimation(height, Anim) { EasingFunction = Ease }));
+        Pill.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(opacity, Anim) { EasingFunction = Ease }));
         _glassVisible = opacity > 0;
-        UpdateGlass();
+        RefreshGlass();
     }
 
-    private static void Fade(UIElement el, double to) =>
-        el.BeginAnimation(OpacityProperty, new DoubleAnimation(to, new Duration(TimeSpan.FromMilliseconds(140))));
+    private void Fade(UIElement el, double to) =>
+        el.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(to, new Duration(TimeSpan.FromMilliseconds(140)))));
 
-    private double MeasureText(string text) => Measure(Label, text);
-
-    private double Measure(TextBlock tb, string text)
+    /// <summary>Runs an animation at the refresh rate of the pill's monitor (WPF's default is 60 fps).</summary>
+    private T Paced<T>(T timeline) where T : Timeline
     {
-        var ft = new System.Windows.Media.FormattedText(text,
+        Timeline.SetDesiredFrameRate(timeline, _hz);
+        return timeline;
+    }
+
+    /// <summary>Reads the refresh rate of the monitor the pill is on (e.g. 144 or 60), never assumed.</summary>
+    private void ReadRefreshRate()
+    {
+        _monitor = MonitorFromWindow(_hwnd, MonitorDefaultToNearest);
+        var hz = 0;
+        var mi = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>() };
+        var dm = new DevMode { Size = (short)Marshal.SizeOf<DevMode>() };
+        if (GetMonitorInfoW(_monitor, ref mi) && EnumDisplaySettingsW(mi.Device, EnumCurrentSettings, ref dm))
+            hz = dm.DisplayFrequency;
+        if (hz <= 1) // 0 or 1 = "hardware default": ask the compositor instead
+        {
+            var ti = new DwmTimingInfo { Size = Marshal.SizeOf<DwmTimingInfo>() };
+            if (DwmGetCompositionTimingInfo(IntPtr.Zero, ref ti) == 0 && ti.RefreshDen != 0)
+                hz = (int)Math.Round((double)ti.RefreshNum / ti.RefreshDen);
+        }
+        _hz = hz > 1 ? hz : null; // null: WPF's default rate
+    }
+
+    /// <summary>Screen changes: resolution, refresh rate, monitors, taskbar (work area).</summary>
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmDisplayChange)
+            Dispatcher.InvokeAsync(() => { ReadRefreshRate(); PlaceAtBottomCenter(); });
+        else if (msg == WmSettingChange && wParam == SpiSetWorkArea)
+            Dispatcher.InvokeAsync(PlaceAtBottomCenter);
+        return IntPtr.Zero;
+    }
+
+    private double MeasureText(string text)
+    {
+        var ft = new FormattedText(text,
             System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new System.Windows.Media.Typeface(tb.FontFamily, tb.FontStyle, tb.FontWeight, tb.FontStretch),
-            tb.FontSize, tb.Foreground, VisualTreeHelperDpi());
+            new Typeface(Label.FontFamily, Label.FontStyle, Label.FontWeight, Label.FontStretch),
+            Label.FontSize, Label.Foreground, VisualTreeHelperDpi());
         return ft.WidthIncludingTrailingWhitespace;
     }
 
-    private double VisualTreeHelperDpi() => System.Windows.Media.VisualTreeHelper.GetDpi(this).PixelsPerDip;
+    private double VisualTreeHelperDpi() => VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
     /// <summary>Bottom-centre of the primary monitor's work area, just above the taskbar.</summary>
     private void PlaceAtBottomCenter()
@@ -301,7 +405,6 @@ public partial class PillWindow : Window
         // Full-screen apps can push us down; re-assert without activating.
         Topmost = false;
         Topmost = true;
-        UpdateGlass();
     }
 
     /// <summary>
@@ -314,135 +417,127 @@ public partial class PillWindow : Window
         Native.SetWindowLongW(_hwnd, Native.GWL_EXSTYLE, ex | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW);
     }
 
-    // ---- Liquid Glass backdrop -------------------------------------------------------------
-    // The frosted blur comes from DWM (acrylic accent). DWM frosts a window's whole rectangle
-    // and ignores window regions, and this window must stay layered (per-pixel alpha for the
-    // capsule's soft edge and shadow). So the blur lives in a separate borderless popup kept
-    // directly under the pill and resized with it. DWM rounds that popup's corners (8 px) and it
-    // is inset just enough to stay inside the capsule; the pill's tint, hairline and rim cover
-    // the seam, so no hard edge shows.
+    // ---- Liquid glass ----------------------------------------------------------------------
+    // The pill is excluded from screen capture, so a grab of the screen under it shows what is
+    // behind it; GlassBackdrop refracts that into the pill's body. Side effect: the pill does
+    // not appear in screenshots, recordings or screen shares.
 
-    private HwndSource? _glass;
-
-    private void CreateGlass()
+    private void StartGlass()
     {
-        _glass = new HwndSource(new HwndSourceParameters("WisprSlopGlass")
+        if (!SetWindowDisplayAffinity(_hwnd, WdaExcludeFromCapture))
         {
-            WindowStyle = WsPopup,
-            ExtendedWindowStyle = Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW | WsExTopmost,
-            Width = 0,
-            Height = 0,
-        });
-        var h = _glass.Handle;
-        var round = DwmwcpRound;
-        DwmSetWindowAttribute(h, DwmwaWindowCornerPreference, ref round, sizeof(int));
-        var noBorder = DwmwaColorNone;
-        DwmSetWindowAttribute(h, DwmwaBorderColor, ref noBorder, sizeof(int));
-
-        var accent = new AccentPolicy { AccentState = AccentEnableAcrylicBlurBehind, GradientColor = 0x10FFFFFF };
-        var size = Marshal.SizeOf<AccentPolicy>();
-        var ptr = Marshal.AllocHGlobal(size);
-        try
-        {
-            Marshal.StructureToPtr(accent, ptr, false);
-            var data = new WindowCompositionAttributeData { Attribute = WcaAccentPolicy, Data = ptr, SizeOfData = size };
-            SetWindowCompositionAttribute(h, ref data);
-        }
-        finally { Marshal.FreeHGlobal(ptr); }
-
-        Closed += (_, _) => _glass.Dispose();
-    }
-
-    // WPF draws this layered window a few frames after layout, while the popup moves at once.
-    // So the popup takes the smallest pill size of the last GlassLagMs: it trails a growing pill
-    // and leads a shrinking one, never poking out; a settle timer then snaps it to the final size.
-    private const int GlassLagMs = 70;
-    private readonly Queue<(long T, double W, double H)> _glassTrail = new();
-    private DispatcherTimer? _glassSettle;
-
-    /// <summary>Call on any pill size / position / visibility change.</summary>
-    private void UpdateGlass()
-    {
-        if (_glass == null) return;
-        var now = Environment.TickCount64;
-        _glassTrail.Enqueue((now, Pill.ActualWidth, Pill.ActualHeight));
-        while (now - _glassTrail.Peek().T > GlassLagMs) _glassTrail.Dequeue();
-        PlaceGlass(_glassTrail.Min(e => e.W), _glassTrail.Min(e => e.H));
-
-        if (_glassSettle == null)
-        {
-            _glassSettle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(GlassLagMs + 10) };
-            _glassSettle.Tick += (_, _) =>
-            {
-                _glassSettle.Stop();
-                _glassTrail.Clear();
-                PlaceGlass(Pill.ActualWidth, Pill.ActualHeight);
-            };
-        }
-        _glassSettle.Stop();
-        _glassSettle.Start();
-    }
-
-    /// <summary>Puts the blur popup under a capsule of the given size (hidden for the thin idle bar / hidden pill).</summary>
-    private void PlaceGlass(double width, double height)
-    {
-        if (_glass == null) return;
-        if (!_glassVisible || !IsVisible || height < 20)
-        {
-            SetWindowPos(_glass.Handle, IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpHideWindow);
+            // Older Windows (before 10 2004): no way to see behind ourselves; plain light glass.
+            Body.Background = new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
             return;
         }
-
-        // The pill is centred horizontally and sits on the window's bottom margin (device pixels).
-        var s = System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var tl = Pill.PointToScreen(new Point(0, 0));
-        var cx = tl.X + Pill.ActualWidth * s / 2;
-        var bottom = tl.Y + Pill.ActualHeight * s;
-        double w = width * s, ht = height * s;
-        // Inset so DWM's 8 px corner fits inside the capsule's round ends: 2 px top/bottom,
-        // and horizontally whatever the curve needs (about 3 px at the 34 px height).
-        double r = ht / 2, c = 8 * s, dy = 2 * s;
-        var dx = r - c - Math.Sqrt(Math.Max(0, (r - c) * (r - c) - (r - dy - c) * (r - dy - c)));
-        var left = (int)Math.Ceiling(cx - w / 2 + dx);
-        var top = (int)Math.Ceiling(bottom - ht + dy);
-        var right = (int)Math.Floor(cx + w / 2 - dx);
-        var bot = (int)Math.Floor(bottom - dy);
-        // Directly below the pill in z-order.
-        SetWindowPos(_glass.Handle, _hwnd, left, top, right - left, bot - top, SwpNoActivate | SwpShowWindow);
+        CreateBackdrop();
+        Body.Background = _glassBrush;
     }
 
-    private const int WsPopup = unchecked((int)0x80000000);
-    private const int WsExTopmost = 0x00000008;
-    private const uint SwpNoSize = 0x0001, SwpNoMove = 0x0002, SwpNoZOrder = 0x0004, SwpNoActivate = 0x0010;
-    private const uint SwpShowWindow = 0x0040, SwpHideWindow = 0x0080;
-    private const int DwmwaWindowCornerPreference = 33, DwmwcpRound = 2;
-    private const int DwmwaBorderColor = 34, DwmwaColorNone = unchecked((int)0xFFFFFFFE);
-    private const int WcaAccentPolicy = 19;
-    private const int AccentEnableAcrylicBlurBehind = 4;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct AccentPolicy
+    private void CreateBackdrop()
     {
-        public int AccentState;
-        public int AccentFlags;
-        public uint GradientColor; // AABBGGRR
-        public int AnimationId;
+        _backdrop?.Dispose();
+        var s = VisualTreeHelper.GetDpi(this);
+        _backdrop = new GlassBackdrop((int)Math.Ceiling(Width * s.DpiScaleX), (int)Math.Ceiling(Height * s.DpiScaleY),
+            s.DpiScaleX, Dispatcher, OnGlassFrame);
+        _glassBrush.ImageSource = _backdrop.Bitmap;
+        RefreshGlass();
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WindowCompositionAttributeData
+    /// <summary>
+    /// Tells the glass thread where the pill's body is and how often to look behind it:
+    /// ~30 times a second while open, once a second for the idle bar, never while hidden.
+    /// </summary>
+    private void RefreshGlass()
     {
-        public int Attribute;
-        public IntPtr Data;
-        public int SizeOfData;
+        if (_backdrop == null) return;
+        if (!_glassVisible || !IsVisible || Body.ActualWidth <= 0) { _backdrop.Request(0, 0, 0, 0, 0); return; }
+
+        var s = VisualTreeHelper.GetDpi(this);
+        var tl = Body.PointToScreen(new Point(0, 0)); // device pixels
+        var w = (int)Math.Ceiling(Body.ActualWidth * s.DpiScaleX);
+        var h = (int)Math.Ceiling(Body.ActualHeight * s.DpiScaleY);
+        _backdrop.Request((int)Math.Round(tl.X), (int)Math.Round(tl.Y), w, h,
+            Body.ActualHeight < 18 ? IdleGlassMs : OpenGlassMs);
     }
+
+    /// <summary>A new refracted frame is in the bitmap: show it and adapt the content to its brightness.</summary>
+    private void OnGlassFrame(double luminance)
+    {
+        var vb = new Rect(0, 0, _backdrop!.Width, _backdrop.Height);
+        if (_glassBrush.Viewbox != vb) _glassBrush.Viewbox = vb;
+
+        // Hysteresis, so a mid-tone backdrop does not make the content flicker.
+        if (luminance < 0.45) ApplyTone(onDark: true);
+        else if (luminance > 0.58) ApplyTone(onDark: false);
+    }
+
+    private void ApplyTone(bool onDark)
+    {
+        if (onDark == _onDark) return;
+        _onDark = onDark;
+        Tint(_ink, onDark ? InkOnDark : InkOnLight);
+        Tint(_errorInk, onDark ? ErrorOnDark : ErrorOnLight);
+        Tint(_edge, onDark ? EdgeOnDark : EdgeOnLight);
+        Tint(_vignette, onDark ? VignetteOnDark : VignetteOnLight);
+        // White content gets a soft dark shadow, dark content a faint light halo.
+        ((DropShadowEffect)Ink.Effect).BeginAnimation(DropShadowEffect.ColorProperty,
+            Paced(new ColorAnimation(onDark ? Colors.Black : Colors.White, ToneFade)));
+    }
+
+    private void Tint(SolidColorBrush brush, Color to) =>
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, Paced(new ColorAnimation(to, ToneFade)));
+
+    private const uint WdaExcludeFromCapture = 0x11;
+    private const int WmDisplayChange = 0x007E, WmSettingChange = 0x001A;
+    private static readonly IntPtr SpiSetWorkArea = 0x002F;
+    private const uint MonitorDefaultToNearest = 2;
+    private const int EnumCurrentSettings = -1;
 
     [DllImport("user32.dll")]
-    private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);
+    private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 
     [DllImport("user32.dll")]
-    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorInfoEx info);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplaySettingsW(string device, int mode, ref DevMode dm);
 
     [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+    private static extern int DwmGetCompositionTimingInfo(IntPtr hwnd, ref DwmTimingInfo info);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfoEx
+    {
+        public int Size;
+        public int MonLeft, MonTop, MonRight, MonBottom, WorkLeft, WorkTop, WorkRight, WorkBottom;
+        public int Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+
+    // DEVMODEW, display variant (220 bytes).
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DevMode
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        public short SpecVersion, DriverVersion, Size, DriverExtra;
+        public int Fields, PositionX, PositionY, DisplayOrientation, DisplayFixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string FormName;
+        public short LogPixels;
+        public int BitsPerPel, PelsWidth, PelsHeight, DisplayFlags, DisplayFrequency;
+        public int IcmMethod, IcmIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+
+    // DWM_TIMING_INFO (packed, 292 bytes); only the refresh rate is read.
+    [StructLayout(LayoutKind.Explicit, Size = 292)]
+    private struct DwmTimingInfo
+    {
+        [FieldOffset(0)] public int Size;
+        [FieldOffset(4)] public uint RefreshNum;
+        [FieldOffset(8)] public uint RefreshDen;
+    }
 }

@@ -7,7 +7,7 @@ public enum PillVisual { None, Bars, Dots }
 
 /// <summary>
 /// Draws the pill's live waveform (recording) or pulsing dots (transcribing).
-/// Rendered directly with DrawingContext: no per-bar elements, so it stays cheap at 30 fps.
+/// Rendered directly with DrawingContext: no per-bar elements, so it stays cheap at any frame rate.
 /// </summary>
 public sealed class WaveBars : FrameworkElement
 {
@@ -18,6 +18,8 @@ public sealed class WaveBars : FrameworkElement
     private int _barCount;
     private double[] _heights = [];
     private double[] _weights = [];
+    private double[] _jitter = [];
+    private double _jitterAge;
     private readonly Random _rng = new();
     private double _phase;
 
@@ -35,6 +37,8 @@ public sealed class WaveBars : FrameworkElement
             _barCount = value;
             _heights = new double[value];
             _weights = new double[value];
+            _jitter = new double[value];
+            Array.Fill(_jitter, 1.0);
             // Bell-shaped weighting: centre bars swing the most, edges stay calmer.
             for (var i = 0; i < value; i++)
             {
@@ -46,23 +50,37 @@ public sealed class WaveBars : FrameworkElement
 
     public WaveBars() => BarCount = 9;
 
-    /// <summary>Advances one animation frame using the current microphone level (0..1).</summary>
-    public void Tick(float level)
+    /// <summary>
+    /// Advances the animation by <paramref name="dt"/> seconds using the current level (0..1).
+    /// Time-based, so it moves at the same speed at any display refresh rate (tuned at 30 fps).
+    /// </summary>
+    public void Tick(float level, double dt = 1 / 30.0)
     {
-        _phase += 0.16;
+        var f = dt * 30; // how many 30 fps frames this step is worth
+        _phase += 0.16 * f;
 
         if (Visual == PillVisual.Bars)
         {
+            // New random jitter 30 times a second; the bars ease towards it every frame.
+            _jitterAge += dt;
+            var reroll = _jitterAge >= 1 / 30.0;
+            if (reroll) _jitterAge = 0;
+            // Rise fast, fall slower — reads as responsive without flicker.
+            var rise = 1 - Math.Pow(1 - 0.6, f);
+            var fall = 1 - Math.Pow(1 - 0.22, f);
             var max = Math.Max(MinBar, ActualHeight - 2);
+            var moved = false;
             for (var i = 0; i < BarCount; i++)
             {
-                var jitter = 0.75 + _rng.NextDouble() * 0.5;
-                var target = MinBar + (max - MinBar) * Math.Min(1.0, level * _weights[i] * jitter);
-                // Rise fast, fall slower — reads as responsive without flicker.
-                var k = target > _heights[i] ? 0.6 : 0.22;
-                _heights[i] += (target - _heights[i]) * k;
+                if (reroll) _jitter[i] = 0.75 + _rng.NextDouble() * 0.5;
+                var target = MinBar + (max - MinBar) * Math.Min(1.0, level * _weights[i] * _jitter[i]);
+                var step = (target - _heights[i]) * (target > _heights[i] ? rise : fall);
+                _heights[i] += step;
+                moved |= Math.Abs(step) > 0.01;
             }
+            if (!moved) return; // settled (silence): nothing to redraw
         }
+        else if (Visual == PillVisual.None) return;
 
         InvalidateVisual();
     }
