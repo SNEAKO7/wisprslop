@@ -110,7 +110,7 @@ internal sealed class Speaker : IDisposable
         lock (_gate)
         {
             // A newer reply from the same session replaces one still waiting.
-            if (u.Kind == "reply") _queue.RemoveAll(x => x.SessionId == u.SessionId && x.Kind == "reply");
+            if (u.Kind is "reply" or "explain") _queue.RemoveAll(x => x.SessionId == u.SessionId && x.Kind is "reply" or "explain");
             _queue.Add(u);
             while (_queue.Count > MaxQueue)
             {

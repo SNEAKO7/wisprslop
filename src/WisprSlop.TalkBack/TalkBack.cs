@@ -141,7 +141,7 @@ public sealed class TalkBack : IDisposable
 
     // ----- pipe commands -----
 
-    /// <summary>The prompt translator (wback translate, used by the slop-translator hook): runs on the local model.</summary>
+    /// <summary>The prompt translator for <c>wback translate</c>: runs on the local model.</summary>
     private Task<string>? HandleSlow(JsonObject msg)
     {
         if (Str(msg, "cmd") != "translate") return null;
@@ -152,10 +152,25 @@ public sealed class TalkBack : IDisposable
     private static async Task<string> Translate(SpokenRewriter rw, string text) =>
         await rw.TranslatePromptAsync(text, TimeSpan.FromSeconds(7)).ConfigureAwait(false) ?? "";
 
-    /// <summary>Starts loading the local model, so a prompt translation right after dictation does not wait for it.</summary>
-    public void WarmModel()
+    /// <summary>The Slop translator switch at the top of the menu: whether Ctrl + Win rewrites what you dictate.</summary>
+    public bool TranslatorOn => _settings.TranslatePrompts;
+
+    /// <summary>
+    /// Ctrl + Win: the developer-ready prompt for a dictated one ("Translated", then "Done when"), and the better-words
+    /// line for the pill; null when the local model is missing, not ready in time, or its answer fails a check.
+    /// </summary>
+    public async Task<(string Prompt, string BetterWords)?> RewritePromptAsync(string said)
     {
-        if (_settings.TranslatePrompts) _rewriter?.Warm();
+        if (_rewriter is not { } rw) return null;
+        // A cold start loads the model first (about 6 s measured), so this waits longer than wback translate does.
+        if (await rw.TranslatePromptAsync(said, TimeSpan.FromSeconds(15)).ConfigureAwait(false) is not { } lines) return null;
+
+        string Field(string label) =>
+            lines.Split('\n').FirstOrDefault(l => l.StartsWith(label, StringComparison.Ordinal))?[label.Length..].Trim() ?? "";
+        var prompt = Field("Translated:");
+        if (Field("Done when:") is { Length: > 0 } done) prompt += " Done when: " + done;
+        var better = Field("Better words:");
+        return (prompt, better.Length > 0 ? "Better words: " + better : "");
     }
 
     private string Handle(JsonObject msg)
@@ -320,7 +335,7 @@ public sealed class TalkBack : IDisposable
 
     /// <summary>The prompt translator's on/off for the top of the host's menu. Call once, on the UI thread.</summary>
     public Forms.ToolStripMenuItem BuildTranslatorToggle() =>
-        Toggle("Slop translator (local AI, no Claude tokens)", () => _settings.TranslatePrompts, v => _settings.TranslatePrompts = v);
+        Toggle("Slop translator: Ctrl+Win types a dev-ready prompt (local AI)", () => _settings.TranslatePrompts, v => _settings.TranslatePrompts = v);
 
     /// <summary>The "Talk back" submenu for the host's tray menu. Call once, on the UI thread.</summary>
     public Forms.ToolStripMenuItem BuildMenu()

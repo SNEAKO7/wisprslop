@@ -17,6 +17,7 @@ The network is used once, to download the model.
 | Hold **Ctrl + Space**, talk, release | Dictate (push-to-talk) |
 | Double-tap **Ctrl + Space** | Hands-free: keep talking with keys released |
 | Press **Ctrl + Space** again | Finish hands-free dictation |
+| Hold **Ctrl + Win**, talk, release | Dictate a prompt and type the Slop translator's developer-ready version of it (double-tap for hands-free, as above) |
 | **Esc** | Cancel the current dictation |
 | Click the idle bar | Start hands-free dictation |
 
@@ -24,8 +25,8 @@ Wispr Slop takes Ctrl + Space for itself, so apps no longer see it (in code edit
 opens suggestions, and some Asian keyboard layouts use it to switch input). Ctrl + Shift + Space,
 Ctrl + Alt + Space and the like still reach your apps. To use Wispr Flow's Ctrl + Win instead, set
 `"HotkeyWin": true` and `"HotkeyKey": ""` in `%LOCALAPPDATA%\WisprSlop\settings.json`; then
-Ctrl + Win + Space starts hands-free, and other Ctrl + Win shortcuts cancel the dictation and go
-through.
+Ctrl + Win + Space starts hands-free, other Ctrl + Win shortcuts cancel the dictation and go
+through, and the Ctrl + Win prompt rewrite is off.
 
 Dictated text never contains a newline, so dictating into a terminal never runs a command on
 its own. You press Enter.
@@ -46,7 +47,7 @@ agent or project needs you. Offline; the voice runs on the CPU, so it stays out 
 
 | When | You hear |
 |---|---|
-| Claude finishes in the chat you last wrote in | A short summary: a short reply whole, a long one as Claude's own recap of the turn (or its opening sentences when there is none). **Ctrl + Alt + D** reads the full reply, cleaned up for listening, up to 500 words |
+| Claude finishes in the chat you last wrote in | A short summary: a short reply whole, a long one as Claude's own recap of the turn (or its opening sentences when there is none). **Ctrl + Alt + D** reads the full reply, cleaned up for listening, up to 500 words. When your prompt asked for an explanation ("explain this to me", "walk me through it", "samjhao"), the whole reply is read instead of a summary |
 | Another session finishes | One line: "api server finished. All 42 tests pass." |
 | A session needs a permission or an answer | "api server needs you. Claude needs your permission to use Bash." First in line |
 | A session stops with an error | "api server stopped with an error: rate limit." |
@@ -108,7 +109,7 @@ Talk-back settings live in `%USERPROFILE%\.wispr-back\settings.json`:
 | `ReplyMode` | `"summary"` | `"summary"`: say a short summary (full text with Ctrl + Alt + D). `"full"`: read the whole reply |
 | `SummaryMaxWords` | `45` | Replies up to this many spoken words are said whole; the opening used for longer ones stops here |
 | `NaturalSpeech` | `true` | Rewrite summaries into casual speech with the local model before reading them |
-| `TranslatePrompts` | `true` | Show a developer-ready rewrite of each prompt you send Claude Code, made by the local model |
+| `TranslatePrompts` | `true` | Ctrl + Win types the local model's developer-ready rewrite of what you dictate; off, it types what you said |
 | `AnnounceOtherSessions` | `true` | One line when another session finishes |
 | `AnnounceNeedsYou` | `true` | Speak permission prompts and questions |
 | `AnnounceSubagents` | `false` | One line per finished subagent |
@@ -180,12 +181,11 @@ filler-word removal, the idle bar, and start-with-Windows. Everything else lives
 mangling ("get hub" → GitHub), recovers what you meant, upgrades your wording to the precise
 terms, and rewrites the request as a sharp prompt. Install by copying it to `~/.claude/skills/`.
 
-To have every prompt translated as you send it, typed or dictated, copy `hooks/slop_translator_hook.py`
-to `~/.claude/hooks/` and add this to `~/.claude/settings.json` (merge with what is there; set your
-Python path and user name). The hook translates on Wispr Slop's local model (`wback translate`) and
-shows you the result as a hook message, so it costs no Claude tokens and adds nothing to Claude's context.
-The local model states the intent behind the prompt and rewrites it as a senior developer would, using
-pstack's in-your-own-words, sharpen and reframe cut down for a small model:
+**Ctrl + Win** does it without Claude: hold it, say the prompt, let go, and Wispr Slop's local model
+(the natural-speech one) rewrites it as a senior developer would and types that into the box you are in,
+so you check it before pressing Enter. It costs no Claude tokens. The model uses pstack's
+in-your-own-words, sharpen and reframe cut down for a small model; the box gets the "Translated" and
+"Done when" parts on one line, and the pill shows the "Better words" for a few seconds:
 
 ```
 Intent: Know whether the deploy finished, and fix the login page on mobile.
@@ -194,19 +194,11 @@ Done when: The deploy status is reported, and the login page renders correctly i
 Better words: "looks kinda broken on my phone" → responsive layout bug
 ```
 
-```json
-"skillOverrides": { "slop-translator": "off" },
-"hooks": { "UserPromptSubmit": [ { "hooks": [ { "type": "command",
-  "command": "C:/Users/<you>/AppData/Local/Programs/Python/Python311/python.exe",
-  "args": ["-I", "C:/Users/<you>/.claude/hooks/slop_translator_hook.py"], "timeout": 10 } ] } ] }
-```
-
-`"off"` keeps Claude from ever running the skill itself. Turn the local translator on or off with
-**Slop translator (local AI, no Claude tokens)** at the top of Wispr Slop's menu (right-click the pill or
-the tray icon), or `TranslatePrompts` in the settings file; it applies from the next prompt.
-Prompts of 6 to 400 words are translated; slash commands, short prompts and long pastes are left alone.
-A warm model answers in 1 to 3 seconds and loads when you finish dictating; from cold it has 7 seconds,
-and a prompt it misses still loads it for the next one.
+Turn it on or off with **Slop translator** at the top of Wispr Slop's menu (right-click the pill or the
+tray icon), or `TranslatePrompts` in the settings file. When it is off, or the model has no usable
+answer within 15 seconds, Ctrl + Win types what you said and the pill says why. A warm model answers in
+1 to 3 seconds; from cold it first loads (about 6 seconds). It needs a discrete GPU, like natural speech.
+`wback translate "..."` prints all four lines for any text.
 
 ## Credits
 

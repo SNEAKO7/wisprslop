@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace WisprBack.Core;
 
 /// <summary>Lower number = said first. Within a level, older first.</summary>
@@ -13,10 +15,11 @@ public sealed record Utterance(string Text, Priority Priority, string SessionId,
 
 /// <summary>
 /// Decides what, if anything, to say for a hook event. Rules (from the plan):
-/// the session you last wrote to gets a short summary of its reply (or the whole reply in "full" mode); other sessions get one line;
+/// the session you last wrote to gets a short summary of its reply (or the whole reply in "full" mode, or when you asked it
+/// to explain something); other sessions get one line;
 /// anything that needs you goes first; automated turns get one line; subagents stay quiet by default.
 /// </summary>
-public static class Narrator
+public static partial class Narrator
 {
     public static bool IsNeedsYou(string notificationType) => notificationType switch
     {
@@ -57,6 +60,12 @@ public static class Narrator
 
                 if (foreground && st.ReadActiveReplies)
                 {
+                    // You asked for an explanation: read all of it, not a summary (kind "explain" is never rewritten).
+                    if (AsksToExplain(s.LastPrompt))
+                    {
+                        var whole = SpeechText.ForSpeech(reply, 0, replyLang);
+                        return whole.Length == 0 ? null : new Utterance(whole, Priority.Reply, s.Id, "explain", replyLang) { Full = reply };
+                    }
                     var transcript = e.TranscriptPath;
                     var (text, textLang) = ReplyText(reply, st, () => (readRecap ?? TranscriptRecap.Read)(transcript));
                     return text.Length == 0 ? null : new Utterance(text, Priority.Reply, s.Id, "reply", textLang) { Full = reply };
@@ -103,6 +112,24 @@ public static class Narrator
         }
         return null;
     }
+
+    /// <summary>
+    /// Whether a prompt asks for an explanation ("explain this to me", "walk me through it", "help me understand",
+    /// "break it down", Hinglish "samjhao" / "samjha do", Hindi "समझाओ"), so its reply is read in full.
+    /// "Don't explain", "no need to explain" and "no explanation" do not count.
+    /// </summary>
+    public static bool AsksToExplain(string prompt)
+    {
+        if (string.IsNullOrWhiteSpace(prompt)) return false;
+        var p = prompt.ToLowerInvariant();
+        return ExplainAsk().IsMatch(p) && !NoExplain().IsMatch(p);
+    }
+
+    [GeneratedRegex(@"\bexplain\b|\bexplanation\b|\bwalk me through\b|\bhelp me understand\b|\bbreak (?:it|this|that) down\b|\bsam(?:a)?jh?a|समझा")]
+    private static partial Regex ExplainAsk();
+
+    [GeneratedRegex(@"\b(?:don['’]?t|do not|no need to|without|never|skip)\s+(?:\w+\s+){0,2}explain|\bno explanation")]
+    private static partial Regex NoExplain();
 
     public static bool SummaryMode(Settings st) => !string.Equals(st.ReplyMode?.Trim(), "full", StringComparison.OrdinalIgnoreCase);
 

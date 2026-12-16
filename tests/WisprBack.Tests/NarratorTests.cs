@@ -25,6 +25,37 @@ public class NarratorTests
     }
 
     [Fact]
+    public void Asked_to_explain_reads_the_whole_reply_not_a_summary()
+    {
+        var reply = string.Join(" ", Enumerable.Range(1, 30).Select(i => $"Step {i} moves the frame to the next stage of the pipeline."));
+        Send("UserPromptSubmit", "a", "engine", e => e.Prompt = "can you explain this to me");
+        var u = Send("Stop", "a", "engine", e => e.Reply = reply);
+        Assert.NotNull(u);
+        Assert.Equal("explain", u!.Kind);
+        Assert.Contains("Step 30", u.Text);
+
+        Send("UserPromptSubmit", "a", "engine", e => e.Prompt = "now speed it up");
+        var summary = Send("Stop", "a", "engine", e => e.Reply = reply + " Done.");
+        Assert.Equal("reply", summary!.Kind);
+        Assert.DoesNotContain("Step 30", summary.Text);
+    }
+
+    [Theory]
+    [InlineData("explain this to me", true)]
+    [InlineData("Can you walk me through how the hook works?", true)]
+    [InlineData("help me understand the scheduler", true)]
+    [InlineData("break it down for me", true)]
+    [InlineData("yeh code samjhao", true)]
+    [InlineData("isko samjha do", true)]
+    [InlineData("यह समझाओ", true)]
+    [InlineData("don't explain, just fix it", false)]
+    [InlineData("no need to explain it, push the fix", false)]
+    [InlineData("fix the login bug", false)]
+    [InlineData("it was explained in the docs", false)]
+    public void Spots_requests_for_an_explanation(string prompt, bool expected) =>
+        Assert.Equal(expected, Narrator.AsksToExplain(prompt));
+
+    [Fact]
     public void Other_sessions_get_one_line()
     {
         Send("UserPromptSubmit", "a", "engine", e => e.Prompt = "why is it slow");

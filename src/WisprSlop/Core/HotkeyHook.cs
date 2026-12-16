@@ -144,6 +144,7 @@ public sealed class HotkeyHook : IDisposable
     private bool Handle(int vk, bool down)
     {
         var isModifier = UpdateModifier(vk, down);
+        if (down) ClearMissedReleases(vk);
         var now = Environment.TickCount64;
         var trigger = TriggerVk();
 
@@ -162,7 +163,8 @@ public sealed class HotkeyHook : IDisposable
             if (down)
             {
                 if (_triggerHeld) return true; // auto-repeat while held, even after the modifier was let go
-                var repeat = _triggerDown;
+                // Windows' own key state settles a missed key-up: then this is a new press, not auto-repeat.
+                var repeat = _triggerDown && Native.IsDown(vk);
                 _triggerDown = true;
                 if (repeat || !ComboMatches()) return false; // a plain Space, Space held before Ctrl, or another shortcut
                 _triggerHeld = true;
@@ -284,6 +286,32 @@ public sealed class HotkeyHook : IDisposable
             default: return false;
         }
     }
+
+    /// <summary>
+    /// The hook never sees a key-up that happens on the lock screen (Win+L, Ctrl+Alt+Del) or while a window of an app
+    /// running as administrator has focus (Task Manager, an elevated terminal). The modifier then stayed down here and
+    /// the combo stopped matching until that key was pressed again. Before deciding anything, drop the modifiers Windows
+    /// says are up. The key of the current event is skipped: Windows updates its state only after the hook returns.
+    /// </summary>
+    private void ClearMissedReleases(int vk)
+    {
+        var current = ModifierOf(vk);
+        var cleared = "";
+        if (_ctrl && current != "Ctrl" && !Native.IsDown(Native.VK_CONTROL)) { _ctrl = false; cleared += " Ctrl"; }
+        if (_win && current != "Win" && !Native.IsDown(Native.VK_LWIN) && !Native.IsDown(Native.VK_RWIN)) { _win = false; cleared += " Win"; }
+        if (_alt && current != "Alt" && !Native.IsDown(Native.VK_MENU)) { _alt = false; cleared += " Alt"; }
+        if (_shift && current != "Shift" && !Native.IsDown(Native.VK_SHIFT)) { _shift = false; cleared += " Shift"; }
+        if (cleared.Length > 0) Log.Info($"Keyboard hook had missed the release of{cleared}; cleared");
+    }
+
+    private static string ModifierOf(int vk) => vk switch
+    {
+        Native.VK_LCONTROL or Native.VK_RCONTROL or Native.VK_CONTROL => "Ctrl",
+        Native.VK_LWIN or Native.VK_RWIN => "Win",
+        0xA4 or 0xA5 or Native.VK_MENU => "Alt",
+        0xA0 or 0xA1 or Native.VK_SHIFT => "Shift",
+        _ => "",
+    };
 
     /// <summary>
     /// Releasing Win on its own opens the Start menu. Injecting an unassigned key while Win
