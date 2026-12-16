@@ -14,16 +14,18 @@ The network is used once, to download the model.
 
 | Gesture | What it does |
 |---|---|
-| Hold **Ctrl + Win**, talk, release | Dictate (push-to-talk) |
-| Double-tap **Ctrl + Win** | Hands-free: keep talking with keys released |
-| **Ctrl + Win + Space** | Hands-free, without the double-tap |
-| Press **Ctrl + Win** again | Finish hands-free dictation |
+| Hold **Ctrl + Space**, talk, release | Dictate (push-to-talk) |
+| Double-tap **Ctrl + Space** | Hands-free: keep talking with keys released |
+| Press **Ctrl + Space** again | Finish hands-free dictation |
 | **Esc** | Cancel the current dictation |
 | Click the idle bar | Start hands-free dictation |
 
-These match Wispr Flow's Windows defaults. Other Windows shortcuts that start with Ctrl + Win
-(Ctrl + Win + Left/Right to switch desktops, Ctrl + Win + D) keep working: pressing any other
-key during the hold cancels the dictation and lets the shortcut through.
+Wispr Slop takes Ctrl + Space for itself, so apps no longer see it (in code editors it usually
+opens suggestions, and some Asian keyboard layouts use it to switch input). Ctrl + Shift + Space,
+Ctrl + Alt + Space and the like still reach your apps. To use Wispr Flow's Ctrl + Win instead, set
+`"HotkeyWin": true` and `"HotkeyKey": ""` in `%LOCALAPPDATA%\WisprSlop\settings.json`; then
+Ctrl + Win + Space starts hands-free, and other Ctrl + Win shortcuts cancel the dictation and go
+through.
 
 Dictated text never contains a newline, so dictating into a terminal never runs a command on
 its own. You press Enter.
@@ -37,19 +39,94 @@ git commit -m "$(wslop listen)"
 wslop transcribe meeting.m4a -v # files too, with timing
 ```
 
+## Talk back
+
+Wispr Slop also talks: it reads Claude Code's replies out loud and tells you when any session,
+agent or project needs you. Offline, CPU only, so it stays out of the way of Whisper's GPU model.
+
+| When | You hear |
+|---|---|
+| Claude finishes in the chat you last wrote in | The whole reply, cleaned up for listening (code, links and tables become short spoken lines), up to 500 words |
+| Another session finishes | One line: "api server finished. All 42 tests pass." |
+| A session needs a permission or an answer | "api server needs you. Claude needs your permission to use Bash." First in line |
+| A session stops with an error | "api server stopped with an error: rate limit." |
+
+Write or dictate in Hindi or Hinglish and Claude answers the same way; the voice reads Devanagari
+with its Hindi model and Roman text in English.
+
+While it speaks, the glass pill grows from the idle bar into a small caption widget that shows
+the words as they are spoken. Click it to stop. Hold **Ctrl + Space** to dictate and the voice
+stops; it never talks over a microphone that is in use.
+
+| Keys | What it does |
+|---|---|
+| **Ctrl + Alt + Esc** | Stop talking |
+| **Ctrl + Alt + R** | Repeat the last thing said |
+| **Ctrl + Alt + J** | Status of every session, spoken |
+| **Ctrl + Alt + M** | Mute / unmute |
+| **Ctrl + Alt + S** | Read the selected text in any app |
+
+In Claude, say "catch me up" (or `/catch-up`, "kya hua?") for a spoken briefing of what needs
+you, what broke, what finished and what is still running. That is the `skills/catch-up` skill.
+
+```powershell
+wback status                # what every Claude session is doing
+wback say "text"            # speak now (--force speaks even when muted)
+wback stop                  # stop talking
+wback mute                  # or: wback unmute
+wback digest --since 2h     # plain-text account of recent sessions
+wback ping                  # is the app running?
+wback uninstall             # take the hooks out of ~/.claude/settings.json (wback install puts them back)
+```
+
+Claude Code's hooks run `wback.exe` for every event (native, about 10 ms, never blocks Claude). It
+logs the event to `%USERPROFILE%\.wispr-back\events` (kept 14 days) and hands it to the app over a
+named pipe. Design notes: [docs/talk-back.md](docs/talk-back.md).
+
+Talk-back settings live in `%USERPROFILE%\.wispr-back\settings.json`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Muted` | `false` | Nothing is spoken unless you ask (shortcuts and `wback say --force` still work) |
+| `Voice` | `7` | 0-4 female, 5-9 male |
+| `Speed` / `Volume` | `1.05` / `1.0` | |
+| `MaxWords` | `500` | Longest reply read in full; then "The rest is on screen" |
+| `ReadActiveReplies` | `true` | Read whole replies of the chat you are in |
+| `AnnounceOtherSessions` | `true` | One line when another session finishes |
+| `AnnounceNeedsYou` | `true` | Speak permission prompts and questions |
+| `AnnounceSubagents` | `false` | One line per finished subagent |
+| `HoldWhileMicInUse` | `true` | Never talk over a microphone |
+| `IgnoreMicApps` | `[]` | Process names whose microphone use should not pause it |
+| `MirrorLanguage` | `true` | Ask Claude to answer Hindi and Hinglish prompts in kind |
+| `UnloadAfterMinutes` | `5` | Free the voice's memory after this much silence |
+| `Hotkey*` | see above | Shortcuts, e.g. `"Ctrl+Alt+Escape"` |
+
+The voice is Supertonic 3 by Supertone (OpenRAIL-M licence), run with sherpa-onnx.
+
 ## Install
 
 Needs Windows 10/11 x64, the .NET 9 SDK, and for GPU speed an NVIDIA card with the
-CUDA 13 runtime (falls back to CPU otherwise).
+CUDA 13 runtime (falls back to CPU otherwise). The C++ build tools make `wback` start faster
+but are optional.
 
 ```powershell
 .\install.ps1
 ```
 
-This builds to `%LOCALAPPDATA%\Programs\WisprSlop`, adds a Start Menu entry, sets the app to
-start with Windows (untick **Start with Windows** in the tray menu to stop that), puts `wslop` on
-your PATH and starts the app. On first run it downloads the model
-(`ggml-large-v3-turbo-q8_0.bin`, 834 MB) to `%LOCALAPPDATA%\WisprSlop\models`.
+Run it from a normal PowerShell window, not from a terminal inside the Claude desktop app.
+This builds the app, `wslop` and `wback` to `%LOCALAPPDATA%\Programs\WisprSlop`, adds a Start
+Menu entry, sets the app to start with Windows (untick **Start with Windows** in the tray menu to
+stop that), puts `wslop` and `wback` on your PATH and starts the app (`-NoLaunch` skips that).
+On first run it downloads the model (`ggml-large-v3-turbo-q8_0.bin`, 834 MB) to
+`%LOCALAPPDATA%\WisprSlop\models`.
+
+For talk-back it also:
+
+- downloads the voice (Supertonic 3, about 145 MB, once) to `%USERPROFILE%\.wispr-back\models`,
+- adds hooks to `%USERPROFILE%\.claude\settings.json` so every Claude Code session and agent
+  reports to the app (the old file is kept as `settings.json.wispr-back.bak`; `-NoHooks` skips this),
+- copies the catch-up skill to `%USERPROFILE%\.claude\skills\catch-up`,
+- removes the old separate Wispr Back app (`%LOCALAPPDATA%\Programs\WisprBack`) if it is there.
 
 ## Settings
 
@@ -102,5 +179,6 @@ alone); `"off"` turns the skill and the hook off. The change applies from the ne
 
 ## Credits
 
-Whisper (MIT, OpenAI) · whisper.cpp (MIT) · Whisper.net (MIT) · NAudio (MIT).
+Whisper (MIT, OpenAI) · whisper.cpp (MIT) · Whisper.net (MIT) · NAudio (MIT) ·
+Supertonic 3 (OpenRAIL-M, Supertone) · sherpa-onnx (Apache-2.0).
 The skill builds on ideas from the MIT-licensed pstack skills by Lauren Tan.

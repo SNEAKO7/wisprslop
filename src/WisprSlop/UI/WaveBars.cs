@@ -11,31 +11,40 @@ public enum PillVisual { None, Bars, Dots }
 /// </summary>
 public sealed class WaveBars : FrameworkElement
 {
-    private const int BarCount = 9;
     private const double BarWidth = 3;
     private const double BarGap = 3;
     private const double MinBar = 3;
 
-    private readonly double[] _heights = new double[BarCount];
-    private readonly double[] _weights = new double[BarCount];
+    private int _barCount;
+    private double[] _heights = [];
+    private double[] _weights = [];
     private readonly Random _rng = new();
-    private readonly Brush _barBrush;
     private double _phase;
 
     public PillVisual Visual { get; set; } = PillVisual.None;
 
-    public WaveBars()
-    {
-        _barBrush = new SolidColorBrush(Color.FromRgb(0xF2, 0xF2, 0xF5));
-        _barBrush.Freeze();
+    /// <summary>Colour of the bars and dots.</summary>
+    public Brush Fill { get; set; } = Brushes.White;
 
-        // Bell-shaped weighting: centre bars swing the most, edges stay calmer.
-        for (var i = 0; i < BarCount; i++)
+    /// <summary>Number of bars (9 by default; the talking widget uses fewer to stay compact).</summary>
+    public int BarCount
+    {
+        get => _barCount;
+        set
         {
-            var x = (i - (BarCount - 1) / 2.0) / ((BarCount - 1) / 2.0);
-            _weights[i] = 0.45 + 0.55 * Math.Cos(x * Math.PI / 2);
+            _barCount = value;
+            _heights = new double[value];
+            _weights = new double[value];
+            // Bell-shaped weighting: centre bars swing the most, edges stay calmer.
+            for (var i = 0; i < value; i++)
+            {
+                var x = (i - (value - 1) / 2.0) / ((value - 1) / 2.0);
+                _weights[i] = 0.45 + 0.55 * Math.Cos(x * Math.PI / 2);
+            }
         }
     }
+
+    public WaveBars() => BarCount = 9;
 
     /// <summary>Advances one animation frame using the current microphone level (0..1).</summary>
     public void Tick(float level)
@@ -72,7 +81,7 @@ public sealed class WaveBars : FrameworkElement
             {
                 var bh = Math.Max(MinBar, _heights[i]);
                 var rect = new Rect(x, (h - bh) / 2, BarWidth, bh);
-                dc.DrawRoundedRectangle(_barBrush, null, rect, BarWidth / 2, BarWidth / 2);
+                dc.DrawRoundedRectangle(Fill, null, rect, BarWidth / 2, BarWidth / 2);
                 x += BarWidth + BarGap;
             }
         }
@@ -85,7 +94,7 @@ public sealed class WaveBars : FrameworkElement
                 // Staggered pulse, like a typing indicator.
                 var o = 0.3 + 0.7 * (0.5 + 0.5 * Math.Sin(_phase * 1.6 - i * 0.9));
                 dc.PushOpacity(o);
-                dc.DrawEllipse(_barBrush, null, new Point(x + d / 2, h / 2), d / 2, d / 2);
+                dc.DrawEllipse(Fill, null, new Point(x + d / 2, h / 2), d / 2, d / 2);
                 dc.Pop();
                 x += d + gap;
             }

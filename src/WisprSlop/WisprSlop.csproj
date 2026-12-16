@@ -34,4 +34,9 @@
     <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Talk back: reads Claude's replies aloud (Supertonic voice via sherpa-onnx). -->
+    <ProjectReference Include="..\WisprSlop.TalkBack\WisprSlop.TalkBack.csproj" />
+  </ItemGroup>
+
 </Project>

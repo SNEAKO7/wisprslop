@@ -19,7 +19,9 @@ public enum HotkeyAction
 
 /// <summary>
 /// Global low-level keyboard hook implementing Wispr Flow's gestures on Windows:
-/// hold the combo to talk, double-tap it (or add Space) for hands-free, Esc to cancel.
+/// hold the combo to talk, double-tap it for hands-free, Esc to cancel.
+/// The combo is either modifiers only (Ctrl + Win; add Space for hands-free) or modifiers plus a key
+/// (Ctrl + Space, the default). The key half of the combo is swallowed so it never reaches the app.
 /// Runs on its own thread with its own message loop so typing never waits on the UI.
 /// </summary>
 public sealed class HotkeyHook : IDisposable
@@ -46,6 +48,8 @@ public sealed class HotkeyHook : IDisposable
     private long _lastTapAt;
     private bool _ignoreNextRelease;
     private bool _swallowSpaceUp, _swallowEscUp;
+    private bool _triggerHeld; // the combo's key is down and was swallowed: swallow its repeats and release
+    private bool _triggerDown; // the combo's key is physically down (tells a fresh press from auto-repeat)
 
     public HotkeyHook(AppSettings settings, Action<HotkeyAction> onAction)
     {
@@ -91,10 +95,19 @@ public sealed class HotkeyHook : IDisposable
     /// <summary>For hands-free sessions the UI starts (clicking the idle bar): the next combo press ends it.</summary>
     public void SetHandsFree() => _mode = Mode.HandsFree;
 
+    /// <summary>Virtual key of the combo's non-modifier key, or 0 for a modifiers-only combo.</summary>
+    private int TriggerVk() =>
+        string.Equals(_settings.HotkeyKey, "Space", StringComparison.OrdinalIgnoreCase) ? Native.VK_SPACE : 0;
+
     private bool ComboMatches()
     {
         var s = _settings;
         if (!(s.HotkeyCtrl || s.HotkeyWin || s.HotkeyAlt || s.HotkeyShift)) return false;
+
+        // With a key in the combo the modifiers must match exactly, so Ctrl + Shift + Space etc. still reach apps.
+        if (TriggerVk() != 0)
+            return _ctrl == s.HotkeyCtrl && _win == s.HotkeyWin && _alt == s.HotkeyAlt && _shift == s.HotkeyShift;
+
         return (!s.HotkeyCtrl || _ctrl) && (!s.HotkeyWin || _win) &&
                (!s.HotkeyAlt || _alt) && (!s.HotkeyShift || _shift);
     }
@@ -132,43 +145,36 @@ public sealed class HotkeyHook : IDisposable
     {
         var isModifier = UpdateModifier(vk, down);
         var now = Environment.TickCount64;
+        var trigger = TriggerVk();
 
         if (isModifier)
         {
             var matches = ComboMatches();
 
-            if (!_comboHeld && matches)
-            {
-                _comboHeld = true;
-                _comboDownAt = now;
-                MaskWindowsKey();
-
-                if (_mode == Mode.HandsFree)
-                {
-                    // Pressing the combo again ends hands-free dictation.
-                    _mode = Mode.Idle;
-                    _ignoreNextRelease = true;
-                    _onAction(HotkeyAction.Stop);
-                }
-                else if (_mode == Mode.Idle)
-                {
-                    _mode = Mode.PushToTalk;
-                    _onAction(HotkeyAction.StartPushToTalk);
-                }
-            }
-            else if (_comboHeld && !matches)
-            {
-                _comboHeld = false;
-                if (_ignoreNextRelease)
-                {
-                    _ignoreNextRelease = false;
-                }
-                else if (_mode == Mode.PushToTalk)
-                {
-                    OnPushToTalkReleased(now);
-                }
-            }
+            // A modifiers-only combo starts here; one with a key starts when the key goes down.
+            if (!_comboHeld && matches && trigger == 0) ComboPressed(now);
+            else if (_comboHeld && !matches) ComboReleased(now);
             return false; // never swallow modifiers: that is what causes stuck keys
+        }
+
+        if (trigger != 0 && vk == trigger)
+        {
+            if (down)
+            {
+                if (_triggerHeld) return true; // auto-repeat while held, even after the modifier was let go
+                var repeat = _triggerDown;
+                _triggerDown = true;
+                if (repeat || !ComboMatches()) return false; // a plain Space, Space held before Ctrl, or another shortcut
+                _triggerHeld = true;
+                ComboPressed(now);
+                return true;
+            }
+
+            _triggerDown = false;
+            if (!_triggerHeld) return false;
+            _triggerHeld = false;
+            if (_comboHeld) ComboReleased(now);
+            return true;
         }
 
         // Swallow the key-up half of a key-down we already swallowed.
@@ -208,6 +214,39 @@ public sealed class HotkeyHook : IDisposable
         }
 
         return false;
+    }
+
+    private void ComboPressed(long now)
+    {
+        _comboHeld = true;
+        _comboDownAt = now;
+        MaskWindowsKey();
+
+        if (_mode == Mode.HandsFree)
+        {
+            // Pressing the combo again ends hands-free dictation.
+            _mode = Mode.Idle;
+            _ignoreNextRelease = true;
+            _onAction(HotkeyAction.Stop);
+        }
+        else if (_mode == Mode.Idle)
+        {
+            _mode = Mode.PushToTalk;
+            _onAction(HotkeyAction.StartPushToTalk);
+        }
+    }
+
+    private void ComboReleased(long now)
+    {
+        _comboHeld = false;
+        if (_ignoreNextRelease)
+        {
+            _ignoreNextRelease = false;
+        }
+        else if (_mode == Mode.PushToTalk)
+        {
+            OnPushToTalkReleased(now);
+        }
     }
 
     private void OnPushToTalkReleased(long now)

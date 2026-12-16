@@ -15,11 +15,14 @@ public enum InsertMode
 
 public sealed class AppSettings
 {
-    /// <summary>Modifiers that must be held together to dictate. Default matches Wispr Flow's Ctrl+Win.</summary>
+    /// <summary>Modifiers that must be held together to dictate. Default: Ctrl + Space.</summary>
     public bool HotkeyCtrl { get; set; } = true;
-    public bool HotkeyWin { get; set; } = true;
+    public bool HotkeyWin { get; set; }
     public bool HotkeyAlt { get; set; }
     public bool HotkeyShift { get; set; }
+
+    /// <summary>Key held with the modifiers ("Space"), or "" for a modifiers-only combo such as Ctrl + Win.</summary>
+    public string HotkeyKey { get; set; } = "Space";
 
     /// <summary>Whisper language code, or "auto" to detect.</summary>
     public string Language { get; set; } = "en";
@@ -66,7 +69,23 @@ public sealed class AppSettings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOpts) ?? new AppSettings();
+            {
+                var json = File.ReadAllText(FilePath);
+                var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOpts) ?? new AppSettings();
+
+                // Files saved before HotkeyKey existed hold the old Ctrl + Win default: move them to Ctrl + Space once.
+                if (!json.Contains("\"HotkeyKey\"", StringComparison.OrdinalIgnoreCase))
+                {
+                    var defaults = new AppSettings();
+                    settings.HotkeyCtrl = defaults.HotkeyCtrl;
+                    settings.HotkeyWin = defaults.HotkeyWin;
+                    settings.HotkeyAlt = defaults.HotkeyAlt;
+                    settings.HotkeyShift = defaults.HotkeyShift;
+                    settings.HotkeyKey = defaults.HotkeyKey;
+                    settings.Save();
+                }
+                return settings;
+            }
         }
         catch
         {
@@ -88,7 +107,7 @@ public sealed class AppSettings
         }
     }
 
-    /// <summary>Human-readable form of the current hotkey, e.g. "Ctrl + Win".</summary>
+    /// <summary>Human-readable form of the current hotkey, e.g. "Ctrl + Space".</summary>
     public string HotkeyLabel()
     {
         var parts = new List<string>(4);
@@ -96,6 +115,7 @@ public sealed class AppSettings
         if (HotkeyWin) parts.Add("Win");
         if (HotkeyAlt) parts.Add("Alt");
         if (HotkeyShift) parts.Add("Shift");
+        if (!string.IsNullOrEmpty(HotkeyKey)) parts.Add(HotkeyKey);
         return parts.Count == 0 ? "(unset)" : string.Join(" + ", parts);
     }
 }

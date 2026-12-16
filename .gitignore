@@ -6,3 +6,5 @@ obj/
 *.part
 *.bin
 publish/
+*.wav
+TestResults/

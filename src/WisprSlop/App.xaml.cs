@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using WisprSlop.Core;
 using WisprSlop.UI;
+using TalkBackEngine = WisprSlop.TalkBack.TalkBack;
 
 namespace WisprSlop;
 
@@ -19,10 +20,11 @@ public partial class App : Application
     private readonly AudioCapture _audio = new();
     private readonly Transcriber _transcriber = new();
     private HotkeyHook? _hook;
+    private TalkBackEngine? _talk;
     private readonly CancellationTokenSource _shutdown = new();
 
     private bool _ready;
-    private bool _processing;
+    private volatile bool _processing; // also read by the talk-back voice thread
     private string _lastText = string.Empty;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -64,6 +66,7 @@ public partial class App : Application
         _pill.ShowIdle();
 
         _tray = new TrayIcon(_settings, () => _lastText, ApplySettings, Quit);
+        StartTalkBack();
 
         Log.Info("Starting Wispr Slop");
         _ = InitializeAsync();
@@ -139,6 +142,7 @@ public partial class App : Application
 
         try
         {
+            _talk?.StopCurrent(); // dictating cuts the voice; anything queued waits until you finish
             _audio.Start();
             _pill!.ShowRecording(handsFree);
             return true;
@@ -202,6 +206,39 @@ public partial class App : Application
         }
     }
 
+    /// <summary>
+    /// Talk back: reads Claude's replies aloud (fed by the wback hook over a named pipe) and shows
+    /// the words as they are spoken in the pill. Dictation always wins over the voice.
+    /// </summary>
+    private void StartTalkBack()
+    {
+        try
+        {
+            _talk = new TalkBackEngine(Dispatcher)
+            {
+                DictationActive = () => _audio.IsRecording || _processing,
+            };
+            _talk.SpeakingChanged += speaking =>
+            {
+                if (speaking && !_audio.IsRecording && !_processing) _pill!.ShowTalking();
+                else if (!speaking) _pill!.StopTalking();
+            };
+            _talk.Notice += text =>
+            {
+                if (!_audio.IsRecording && !_processing) _pill!.ShowMessage(text, ms: 1600);
+            };
+            _pill!.TalkLevelSource = () => _talk.Level;
+            _pill.CaptionSource = () => _talk.Caption;
+            _pill.TalkClicked += () => _talk.StopAll();
+            _tray!.AddSubmenu(_talk.BuildMenu());
+            _talk.Start();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Talk back failed to start", ex);
+        }
+    }
+
     private void ApplySettings()
     {
         _settings.Save();
@@ -213,6 +250,7 @@ public partial class App : Application
         _shutdown.Cancel();
         _hook?.Dispose();
         _audio.Dispose();
+        _talk?.Dispose();
         _tray?.Dispose();
         _transcriber.Dispose();
         _singleInstance?.ReleaseMutex();

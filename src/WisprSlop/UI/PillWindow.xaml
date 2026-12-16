@@ -20,7 +20,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bg" CornerRadius="11" Background="{TemplateBinding Background}"
-                                BorderThickness="1" BorderBrush="#4DFFFFFF">
+                                BorderThickness="1" BorderBrush="#8CFFFFFF">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -35,48 +35,54 @@
     </Window.Resources>
 
     <Grid>
+        <!-- Liquid Glass: the window blurs what is behind it (DWM, clipped to this capsule in code);
+             the pill adds a soft white tint, a faint dark hairline so it holds its shape over white,
+             and a specular rim inside it. -->
         <Border x:Name="Pill"
                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14"
                 Width="40" Height="8" CornerRadius="4"
-                BorderThickness="1"
+                BorderThickness="1" BorderBrush="#40000000"
                 Opacity="0.8" Cursor="Hand"
                 SnapsToDevicePixels="True">
-            <!-- iOS-style glass: translucent smoky body... -->
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#9E2A2A31" Offset="0" />
-                    <GradientStop Color="#A8121216" Offset="0.55" />
-                    <GradientStop Color="#B40A0A0D" Offset="1" />
+                    <GradientStop Color="#99FFFFFF" Offset="0" />
+                    <GradientStop Color="#70F7F8FB" Offset="0.55" />
+                    <GradientStop Color="#80F1F3F8" Offset="1" />
                 </LinearGradientBrush>
             </Border.Background>
-            <!-- ...with a rim that catches light on top and refracts faintly at the bottom. -->
-            <Border.BorderBrush>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#C8FFFFFF" Offset="0" />
-                    <GradientStop Color="#2EFFFFFF" Offset="0.45" />
-                    <GradientStop Color="#1AFFFFFF" Offset="0.7" />
-                    <GradientStop Color="#52FFFFFF" Offset="1" />
-                </LinearGradientBrush>
-            </Border.BorderBrush>
             <Border.Effect>
-                <DropShadowEffect BlurRadius="26" ShadowDepth="5" Direction="270" Opacity="0.32" Color="Black" />
+                <DropShadowEffect BlurRadius="16" ShadowDepth="2" Direction="270" Opacity="0.18" Color="Black" />
             </Border.Effect>
 
             <Grid ClipToBounds="True">
+                <!-- Specular highlight on the upper half... -->
                 <Border x:Name="Sheen" VerticalAlignment="Top" IsHitTestVisible="False">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                            <GradientStop Color="#40FFFFFF" Offset="0" />
-                            <GradientStop Color="#14FFFFFF" Offset="0.6" />
+                            <GradientStop Color="#80FFFFFF" Offset="0" />
+                            <GradientStop Color="#1FFFFFFF" Offset="0.6" />
                             <GradientStop Color="#00FFFFFF" Offset="1" />
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
 
+                <!-- ...and a bright rim along the top edge with a thinner one along the bottom. -->
+                <Border x:Name="Rim" BorderThickness="1" IsHitTestVisible="False">
+                    <Border.BorderBrush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#FFFFFFFF" Offset="0" />
+                            <GradientStop Color="#4DFFFFFF" Offset="0.4" />
+                            <GradientStop Color="#14FFFFFF" Offset="0.72" />
+                            <GradientStop Color="#A6FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.BorderBrush>
+                </Border>
+
                 <!-- Hover hint (idle) and status messages share one text slot. -->
                 <TextBlock x:Name="Label"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                           Margin="14,0" FontSize="12" Foreground="#C9CAD1"
+                           Margin="14,0" FontSize="12" Foreground="#3A3A3C"
                            TextTrimming="CharacterEllipsis" Opacity="0" />
 
                 <Grid x:Name="Live" Opacity="0" Margin="6,0">
@@ -87,17 +93,32 @@
                     </Grid.ColumnDefinitions>
 
                     <Button x:Name="CancelButton" Grid.Column="0" Style="{StaticResource RoundButton}"
-                            Background="#2EFFFFFF" Visibility="Collapsed" ToolTip="Cancel (Esc)">
-                        <Path Data="M0,0 L8,8 M8,0 L0,8" Stroke="#E8E8EC" StrokeThickness="1.6"
+                            Background="#1A000000" Visibility="Collapsed" ToolTip="Cancel (Esc)">
+                        <Path Data="M0,0 L8,8 M8,0 L0,8" Stroke="#2C2C2E" StrokeThickness="1.6"
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                     </Button>
 
-                    <ui:WaveBars x:Name="Bars" Grid.Column="1" Margin="4,7" />
+                    <ui:WaveBars x:Name="Bars" Grid.Column="1" Margin="4,7" Fill="#1C1C1E" />
 
                     <Button x:Name="StopButton" Grid.Column="2" Style="{StaticResource RoundButton}"
                             Background="#EF4444" Visibility="Collapsed" ToolTip="Finish and insert">
                         <Rectangle Width="8" Height="8" RadiusX="1.5" RadiusY="1.5" Fill="White" />
                     </Button>
+                </Grid>
+
+                <!-- Talking: small caption widget, voice bars on the left, latest spoken words on the right.
+                     Fixed width (set in code) and centred, so it is revealed from the middle as the pill grows. -->
+                <Grid x:Name="Talk" Opacity="0" HorizontalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <ui:WaveBars x:Name="TalkBars" Width="36" Margin="8,7,0,7" BarCount="5" Fill="#1C1C1E" />
+
+                    <TextBlock x:Name="Caption" Grid.Column="1" Margin="6,0,16,0"
+                               VerticalAlignment="Center" FontSize="13" Foreground="#1D1D1F"
+                               TextWrapping="NoWrap" />
                 </Grid>
             </Grid>
         </Border>

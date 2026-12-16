@@ -16,6 +16,7 @@ public sealed class TrayIcon : IDisposable
     private readonly Forms.NotifyIcon _icon;
     private readonly Forms.ToolStripMenuItem _status;
     private readonly Drawing.Icon _glyph;
+    private readonly Forms.ToolStripSeparator _filesSeparator = new();
 
     public TrayIcon(AppSettings settings, Func<string> lastText, Action onChanged, Action onQuit)
     {
@@ -70,7 +71,7 @@ public sealed class TrayIcon : IDisposable
             v => { settings.ShowIdleBar = v; onChanged(); }));
         menu.Items.Add(Toggle("Start with Windows", IsAutoStart, SetAutoStart));
 
-        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(_filesSeparator);
         menu.Items.Add("Open settings file", null, (_, _) => OpenPath(System.IO.Path.Combine(AppSettings.Dir, "settings.json")));
         menu.Items.Add("Open log", null, (_, _) => OpenPath(System.IO.Path.Combine(AppSettings.Dir, "log.txt")));
         menu.Items.Add("Restart", null, (_, _) => Restart(onQuit));
@@ -83,6 +84,13 @@ public sealed class TrayIcon : IDisposable
             ContextMenuStrip = menu,
             Visible = true
         };
+    }
+
+    /// <summary>Adds a submenu (Talk back) after the dictation options.</summary>
+    public void AddSubmenu(Forms.ToolStripMenuItem item)
+    {
+        var menu = _icon.ContextMenuStrip!;
+        menu.Items.Insert(menu.Items.IndexOf(_filesSeparator), item);
     }
 
     public void SetStatus(string text)
