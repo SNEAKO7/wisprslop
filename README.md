@@ -18,6 +18,7 @@ The network is used once, to download the model.
 | Double-tap **Ctrl + Space** | Hands-free: keep talking with keys released |
 | Press **Ctrl + Space** again | Finish hands-free dictation |
 | Hold **Ctrl + Win**, talk, release | Dictate a prompt and type the Slop translator's developer-ready version of it (double-tap for hands-free, as above) |
+| Hold **Ctrl + Alt + Space**, say a command, release | Voice control: Wispr Slop does it on your PC (see below) |
 | **Esc** | Cancel the current dictation |
 | Click the idle bar | Start hands-free dictation |
 
@@ -86,6 +87,7 @@ wback say "text"            # speak now (--force speaks even when muted)
 wback stop                  # stop talking
 wback details               # read the full reply behind the last summary
 wback translate "..."       # rewrite a rough prompt clearly with the local model
+wback do "open notepad"      # voice control from text, on the window in front
 wback mute                  # or: wback unmute
 wback digest --since 2h     # plain-text account of recent sessions
 wback ping                  # is the app running?
@@ -109,6 +111,7 @@ Talk-back settings live in `%USERPROFILE%\.wispr-back\settings.json`:
 | `ReplyMode` | `"summary"` | `"summary"`: say a short summary (full text with Ctrl + Alt + D). `"full"`: read the whole reply |
 | `SummaryMaxWords` | `45` | Replies up to this many spoken words are said whole; the opening used for longer ones stops here |
 | `NaturalSpeech` | `true` | Rewrite summaries into casual speech with the local model before reading them |
+| `VoiceControl` | `true` | Ctrl + Alt + Space carries out spoken commands |
 | `TranslatePrompts` | `true` | Ctrl + Win types the local model's developer-ready rewrite of what you dictate; off, it types what you said |
 | `AnnounceOtherSessions` | `true` | One line when another session finishes |
 | `AnnounceNeedsYou` | `true` | Speak permission prompts and questions |
@@ -199,6 +202,37 @@ tray icon), or `TranslatePrompts` in the settings file. When it is off, or the m
 answer within 15 seconds, Ctrl + Win types what you said and the pill says why. A warm model answers in
 1 to 3 seconds; from cold it first loads (about 6 seconds). It needs a discrete GPU, like natural speech.
 `wback translate "..."` prints all four lines for any text.
+
+## Voice control
+
+Hold **Ctrl + Alt + Space**, say what to do, let go. Everything runs on your PC; no Claude tokens, no cloud.
+
+| Say | It does |
+|---|---|
+| "open Chrome", "launch Spotify", "open VS Code" | Starts any app the Start menu lists (desktop and Store apps) |
+| "switch to Slack" | Brings an open app to the front (opens it if it isn't running) |
+| "click Send", "press the Settings button" | Clicks that control in the window in front |
+| "type see you at 5", "type hello in the search box" | Types at the cursor, or into the box you name |
+| "copy that", "select all", "save", "new tab", "go back", "press control shift T" | Presses the keys |
+| "volume down", "mute", "lock my PC", "minimise this", "show desktop" | System actions |
+| "search for flights to Goa" | Web search in your default browser |
+| "read the screen to me" | Reads the window's text aloud |
+| "describe this screenshot" / "describe the screen for Claude" | Turns a copied screenshot (Win + Shift + S) or the screen into text and types it into the box you are in, so Claude gets text instead of an image |
+
+How it stays fast and light: everyday commands match fixed rules in under a millisecond, so a command
+usually finishes in 0.1 to 0.2 s. The window in front is read as text through Windows' accessibility interface
+(UI Automation, what screen readers use), not as screenshots. Only commands the rules don't know, such as
+"type hello in the search box", go to the local model (the natural-speech one, already loaded:
+about 0.5 s; up to 5 s when it has to load first). Text in images is read by Windows' own OCR on the CPU.
+No new model is added.
+
+Safety: anything that can't be undone (clicking Send, Delete, Buy, Submit..., pressing Enter, Alt + F4,
+closing a tab) waits on the pill until you tap Ctrl + Alt + Space again within 8 seconds. It never types into
+password boxes, and a click the model picks must name something you said.
+Limits: one action per command; apps that don't expose their controls (some games and custom-drawn apps)
+can only be driven with keys; describing an image reads the text in it, not pictures.
+Turn it on or off with **Voice control** at the top of the menu. `wback do "open notepad"` runs a
+command from text.
 
 ## Credits
 

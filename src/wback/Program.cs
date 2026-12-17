@@ -21,6 +21,7 @@ switch (args[0].ToLowerInvariant())
     case "repeat": return Simple("repeat");
     case "details": return Simple("details");
     case "translate": return Translate(rest);
+    case "do": return Do(rest);
     case "ping": return Simple("ping");
     case "status": return Status(rest);
     case "digest": return DigestCmd(rest);
@@ -43,6 +44,7 @@ static int Usage()
           wback repeat                   Say the last thing again (the summary)
           wback details                  Read the full reply behind the last summary
           wback translate <text|->       Rewrite a rough prompt clearly with the local model
+          wback do <command>             Voice control from text: "open notepad", "click save"... on the window in front
           wback status [--speak]         What every Claude session is doing
           wback mute | unmute
           wback ping                     Check the tray app is running
@@ -72,6 +74,14 @@ static int Translate(string[] a)
     var reply = PipeClient.Send("translate", new Dictionary<string, string> { ["text"] = ReadArgOrStdin(a) }, waitForReply: true, connectTimeoutMs: 1000);
     if (string.IsNullOrWhiteSpace(reply)) return 1;
     Console.WriteLine(reply);
+    return 0;
+}
+
+static int Do(string[] a)
+{
+    var reply = PipeClient.Send("do", new Dictionary<string, string> { ["text"] = ReadArgOrStdin(a) }, waitForReply: true, connectTimeoutMs: 1000);
+    if (string.IsNullOrWhiteSpace(reply)) return 1;
+    Console.WriteLine(reply.Trim());
     return 0;
 }
 

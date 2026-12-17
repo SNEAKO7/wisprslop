@@ -21,13 +21,20 @@ public partial class App : Application
     private readonly Transcriber _transcriber = new();
     private HotkeyHook? _hook;
     private HotkeyHook? _rewriteHook; // Ctrl + Win: dictate a prompt, type the Slop translator's version of it
+    private HotkeyHook? _commandHook; // Ctrl + Alt + Space: voice control
     private TalkBackEngine? _talk;
     private readonly CancellationTokenSource _shutdown = new();
 
     private bool _ready;
     private volatile bool _processing; // also read by the talk-back voice thread
-    private volatile bool _rewriting;  // the local model is rewriting the dictation (the GPU is free for it)
-    private bool _rewriteSession;      // this recording was started with Ctrl + Win
+    private volatile bool _modelBusy;  // the local model is working on the dictation (the GPU is free for it)
+    private Session _session;          // which shortcut started this recording
+
+    private enum Session { Dictate, Rewrite, Command }
+
+    // A voice action that can't be undone waits here until a tap of Ctrl + Alt + Space confirms it.
+    private (VoiceAction Act, UiScreen Screen, DateTime Until)? _pending;
+    private bool _confirming;
     private string _lastText = string.Empty;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -63,8 +70,8 @@ public partial class App : Application
         {
             if (BeginRecording(handsFree: true)) _hook?.SetHandsFree();
         };
-        _pill.CancelClicked += () => { _hook?.ResetToIdle(); _rewriteHook?.ResetToIdle(); CancelRecording(); };
-        _pill.StopClicked += () => { _hook?.ResetToIdle(); _rewriteHook?.ResetToIdle(); _ = FinishAsync(); };
+        _pill.CancelClicked += () => { ResetHooks(); CancelRecording(); };
+        _pill.StopClicked += () => { ResetHooks(); _ = FinishAsync(); };
         _pill.Show();
         _pill.ShowIdle();
 
@@ -96,7 +103,7 @@ public partial class App : Application
             Log.Info($"Model {model} loaded on {_transcriber.Backend} in {sw.ElapsedMilliseconds} ms");
 
             _hook = new HotkeyHook(_settings, action =>
-                Dispatcher.BeginInvoke(DispatcherPriority.Send, () => OnHotkey(action)));
+                Dispatcher.BeginInvoke(DispatcherPriority.Send, () => OnHotkey(action, Session.Dictate)));
             _hook.Start();
 
             // Ctrl + Win dictates a prompt and types the Slop translator's developer-ready version of it. Its hook goes in
@@ -107,8 +114,19 @@ public partial class App : Application
             {
                 var rewriteCombo = new AppSettings { HotkeyCtrl = true, HotkeyWin = true, HotkeyAlt = false, HotkeyShift = false, HotkeyKey = "" };
                 _rewriteHook = new HotkeyHook(rewriteCombo, action =>
-                    Dispatcher.BeginInvoke(DispatcherPriority.Send, () => OnHotkey(action, rewrite: true)));
+                    Dispatcher.BeginInvoke(DispatcherPriority.Send, () => OnHotkey(action, Session.Rewrite)));
                 _rewriteHook.Start();
+            }
+
+            // Ctrl + Alt + Space: say a command and the local model does it. Its hook goes in last so it sees keys first.
+            var commandCombo = new AppSettings { HotkeyCtrl = true, HotkeyWin = false, HotkeyAlt = true, HotkeyShift = false, HotkeyKey = "Space" };
+            if (commandCombo.HotkeyLabel() == _settings.HotkeyLabel())
+                Log.Info("Voice control shortcut off: dictation already uses Ctrl + Alt + Space");
+            else
+            {
+                _commandHook = new HotkeyHook(commandCombo, action =>
+                    Dispatcher.BeginInvoke(DispatcherPriority.Send, () => OnHotkey(action, Session.Command)));
+                _commandHook.Start();
             }
 
             _ready = true;
@@ -127,16 +145,17 @@ public partial class App : Application
         }
     }
 
-    private void OnHotkey(HotkeyAction action, bool rewrite = false)
+    private void OnHotkey(HotkeyAction action, Session kind)
     {
+        if (kind == Session.Command && ConfirmTap(action)) return;
         switch (action)
         {
             case HotkeyAction.StartPushToTalk:
-                BeginRecording(handsFree: false, rewrite);
+                BeginRecording(handsFree: false, kind);
                 break;
             case HotkeyAction.EnterHandsFree:
                 if (_audio.IsRecording) _pill!.ShowRecording(handsFree: true);
-                else BeginRecording(handsFree: true, rewrite);
+                else BeginRecording(handsFree: true, kind);
                 break;
             case HotkeyAction.Stop:
                 _ = FinishAsync();
@@ -147,7 +166,36 @@ public partial class App : Application
         }
     }
 
-    private bool BeginRecording(bool handsFree, bool rewrite = false)
+    private void ResetHooks()
+    {
+        _hook?.ResetToIdle();
+        _rewriteHook?.ResetToIdle();
+        _commandHook?.ResetToIdle();
+    }
+
+    /// <summary>
+    /// A press of Ctrl + Alt + Space while a risky action waits confirms it, on release, instead of recording.
+    /// Returns true when it handled the key.
+    /// </summary>
+    private bool ConfirmTap(HotkeyAction action)
+    {
+        if (action == HotkeyAction.StartPushToTalk && _pending is { } p)
+        {
+            _pending = null;
+            if (DateTime.UtcNow > p.Until) return false; // too late: this press starts a new command
+            _confirming = true;
+            _ = DoActionAsync(p.Act, p.Screen);
+            return true;
+        }
+        if (_confirming && action is HotkeyAction.Stop or HotkeyAction.Cancel or HotkeyAction.EnterHandsFree)
+        {
+            _confirming = false;
+            return true;
+        }
+        return false;
+    }
+
+    private bool BeginRecording(bool handsFree, Session kind = Session.Dictate)
     {
         if (!_ready)
         {
@@ -165,7 +213,7 @@ public partial class App : Application
         {
             _talk?.StopCurrent(); // dictating cuts the voice; anything queued waits until you finish
             _audio.Start();
-            _rewriteSession = rewrite;
+            _session = kind;
             _pill!.ShowRecording(handsFree);
             return true;
         }
@@ -194,6 +242,9 @@ public partial class App : Application
         // so its final consonant is not clipped.
         await Task.Delay(120);
         var samples = _audio.Stop();
+        var kind = _session;
+        // Voice control reads the window in front while Whisper works (the pill never takes the focus).
+        var screen = kind == Session.Command ? Task.Run(Desktop.Read) : null;
 
         try
         {
@@ -209,8 +260,14 @@ public partial class App : Application
                 return;
             }
 
+            if (kind == Session.Command)
+            {
+                await RunCommandAsync(text, screen!);
+                return;
+            }
+
             var note = "";
-            if (_rewriteSession) (text, note) = await RewriteAsync(text);
+            if (kind == Session.Rewrite) (text, note) = await RewriteAsync(text);
 
             _lastText = text;
             _pill.ShowIdle();
@@ -243,7 +300,7 @@ public partial class App : Application
             return (said, _talk is null ? "Slop translator isn't running · typed as said" : "Slop translator is off · typed as said");
 
         _pill!.ShowMessage("Rewriting for Claude…", ms: 0);
-        _rewriting = true; // the local model waits while dictation is active
+        _modelBusy = true; // the local model waits while dictation is active
         try
         {
             return await _talk.RewritePromptAsync(said) is { } r
@@ -252,8 +309,67 @@ public partial class App : Application
         }
         finally
         {
-            _rewriting = false;
+            _modelBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Ctrl + Alt + Space: the local model picks one action for what was said, given the window in front as text,
+    /// and Wispr Slop does it. Actions that can't be undone wait for a confirming tap. No Claude tokens.
+    /// </summary>
+    /// <returns>The line the pill shows at the end (wback do prints it).</returns>
+    private async Task<string> RunCommandAsync(string said, Task<UiScreen> screenTask)
+    {
+        if (_talk is null || !_talk.VoiceControlOn) return Show(_talk is null ? "Voice control isn't running" : "Voice control is off");
+        _pill!.ShowMessage($"“{(said.Length > 40 ? said[..39] + "…" : said)}”", ms: 0);
+
+        UiScreen screen;
+        try { screen = await screenTask.WaitAsync(TimeSpan.FromSeconds(2)); }
+        catch { screen = UiScreen.Empty; } // a hung app: decide on the command alone
+
+        // Everyday commands match a rule at once; the local model decides only what the rules miss.
+        VoiceAction? act = WisprBack.Core.VoiceRules.Match(said, screen.Controls.Select(c => c.Name).ToList()) is { } rule
+            ? new VoiceAction(rule.Action, rule.Target, rule.Text)
+            : null;
+        if (act is null)
+        {
+            _modelBusy = true;
+            try { act = VoiceAction.Parse(await _talk.ChooseActionAsync(said, screen.Describe())); }
+            finally { _modelBusy = false; }
+        }
+        if (act is null) return Show("Couldn't work that out");
+        if (act.Action == "click" && int.TryParse(act.Target, out var n) && n >= 1 && n <= screen.Controls.Count
+            && !WisprBack.Core.VoiceRules.Mentions(said, screen.Controls[n - 1].Name))
+            return Show("I can't find that on the screen");
+        Log.Info($"Voice control: “{said}” in {screen.App} ({screen.Controls.Count} controls) -> {act}");
+        if (Desktop.Risk(act, screen) is { } question)
+        {
+            _pending = (act, screen, DateTime.UtcNow.AddSeconds(8));
+            return Show(question + " Tap Ctrl+Alt+Space to do it", 8000);
+        }
+        return await DoActionAsync(act, screen);
+    }
+
+    private async Task<string> DoActionAsync(VoiceAction act, UiScreen screen) =>
+        Show(await Desktop.RunAsync(act, screen,
+            text => TextInjector.InsertAsync(text, _settings), ClipboardImage, text => _talk?.Say(text)));
+
+    private string Show(string line, int ms = 2500)
+    {
+        _pill!.ShowMessage(line, ms: ms);
+        return line;
+    }
+
+    /// <summary>The image on the clipboard as a BMP stream, or null (voice control's "describe this screenshot").</summary>
+    private static System.IO.Stream? ClipboardImage()
+    {
+        if (!Clipboard.ContainsImage() || Clipboard.GetImage() is not { } image) return null;
+        var encoder = new System.Windows.Media.Imaging.BmpBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+        var ms = new System.IO.MemoryStream();
+        encoder.Save(ms);
+        ms.Position = 0;
+        return ms;
     }
 
     /// <summary>
@@ -266,7 +382,7 @@ public partial class App : Application
         {
             _talk = new TalkBackEngine(Dispatcher)
             {
-                DictationActive = () => _audio.IsRecording || (_processing && !_rewriting),
+                DictationActive = () => _audio.IsRecording || (_processing && !_modelBusy),
             };
             _talk.SpeakingChanged += speaking =>
             {
@@ -277,11 +393,14 @@ public partial class App : Application
             {
                 if (!_audio.IsRecording && !_processing) _pill!.ShowMessage(text, ms: 1600);
             };
+            // wback do "<command>": voice control from text, for scripts and tests. Same flow as Ctrl + Alt + Space.
+            _talk.RunCommand = said => Dispatcher.InvokeAsync(() => RunCommandAsync(said, Task.Run(Desktop.Read))).Task.Unwrap();
             _pill!.TalkLevelSource = () => _talk.Level;
             _pill.CaptionSource = () => _talk.Caption;
             _pill.TalkClicked += () => _talk.StopAll();
             _tray!.AddSubmenu(_talk.BuildMenu());
             _tray.AddAtTop(_talk.BuildTranslatorToggle());
+            _tray.AddAtTop(_talk.BuildVoiceControlToggle());
             _talk.Start();
         }
         catch (Exception ex)
@@ -301,6 +420,7 @@ public partial class App : Application
         _shutdown.Cancel();
         _hook?.Dispose();
         _rewriteHook?.Dispose();
+        _commandHook?.Dispose();
         _audio.Dispose();
         _talk?.Dispose();
         _tray?.Dispose();

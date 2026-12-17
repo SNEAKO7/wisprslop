@@ -144,6 +144,8 @@ public sealed class TalkBack : IDisposable
     /// <summary>The prompt translator for <c>wback translate</c>: runs on the local model.</summary>
     private Task<string>? HandleSlow(JsonObject msg)
     {
+        if (Str(msg, "cmd") == "do")
+            return RunCommand is { } run ? run(Str(msg, "text")) : Task.FromResult("voice control isn't ready");
         if (Str(msg, "cmd") != "translate") return null;
         if (!_settings.TranslatePrompts || _rewriter is not { } rw) return Task.FromResult(""); // switched off: no rewrite
         return Translate(rw, Str(msg, "text"));
@@ -334,6 +336,27 @@ public sealed class TalkBack : IDisposable
     // ----- menu -----
 
     /// <summary>The prompt translator's on/off for the top of the host's menu. Call once, on the UI thread.</summary>
+    public Forms.ToolStripMenuItem BuildVoiceControlToggle() =>
+        Toggle("Voice control: Ctrl+Alt+Space does what you say (local AI)", () => _settings.VoiceControl, v => _settings.VoiceControl = v);
+
+    /// <summary>Runs a voice command given as text (wback do), on the host's voice control; returns its result line.</summary>
+    public Func<string, Task<string>>? RunCommand { get; set; }
+
+    /// <summary>The Voice control switch at the top of the menu.</summary>
+    public bool VoiceControlOn => _settings.VoiceControl;
+
+    /// <summary>Ctrl + Alt + Space: the local model's one action for a spoken command, as JSON; null when it has none in time.</summary>
+    public Task<string?> ChooseActionAsync(string said, string screen) =>
+        _rewriter?.ChooseActionAsync(said, screen, TimeSpan.FromSeconds(15)) ?? Task.FromResult<string?>(null);
+
+    /// <summary>Reads text aloud now (voice control's "read the screen"), even when replies are muted.</summary>
+    public void Say(string text)
+    {
+        var lang = LanguageDetect.Detect(text);
+        _speaker?.StopAll();
+        _speaker?.Enqueue(new Utterance(SpeechText.ForSpeech(text, 0, lang), Priority.Reply, "screen", "screen", lang));
+    }
+
     public Forms.ToolStripMenuItem BuildTranslatorToggle() =>
         Toggle("Slop translator: Ctrl+Win types a dev-ready prompt (local AI)", () => _settings.TranslatePrompts, v => _settings.TranslatePrompts = v);
 
