@@ -42,7 +42,7 @@ public sealed class Settings
     /// <summary>Ctrl + Win types the local AI model's developer-ready rewrite of what you dictate, so it costs no Claude tokens.</summary>
     public bool TranslatePrompts { get; set; } = true;
 
-    /// <summary>Ctrl + Alt + Space: say a command and the local AI model does it on the PC (open, click, type, read the screen...).</summary>
+    /// <summary>Ctrl + Shift + Space: say a command and the local AI model does it on the PC (open, click, type, read the screen...).</summary>
     public bool VoiceControl { get; set; } = true;
 
     /// <summary>One line when another session finishes.</summary>

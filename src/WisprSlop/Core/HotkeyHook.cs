@@ -314,12 +314,12 @@ public sealed class HotkeyHook : IDisposable
     };
 
     /// <summary>
-    /// Releasing Win on its own opens the Start menu, and Alt an app's menu bar (Ctrl + Alt + Space). Injecting an
-    /// unassigned key while they are held makes Windows treat them as used in a chord, so neither opens.
+    /// Releasing Win on its own opens the Start menu. Injecting an unassigned key while Win
+    /// is held makes Windows treat Win as used in a chord, so Start stays closed.
     /// </summary>
     private void MaskWindowsKey()
     {
-        if (!_win && !_alt) return;
+        if (!_win) return;
         Native.SendKey(Native.VK_MASK, keyUp: false);
         Native.SendKey(Native.VK_MASK, keyUp: true);
     }

@@ -21,7 +21,7 @@ public partial class App : Application
     private readonly Transcriber _transcriber = new();
     private HotkeyHook? _hook;
     private HotkeyHook? _rewriteHook; // Ctrl + Win: dictate a prompt, type the Slop translator's version of it
-    private HotkeyHook? _commandHook; // Ctrl + Alt + Space: voice control
+    private HotkeyHook? _commandHook; // Ctrl + Shift + Space: voice control
     private TalkBackEngine? _talk;
     private readonly CancellationTokenSource _shutdown = new();
 
@@ -32,7 +32,7 @@ public partial class App : Application
 
     private enum Session { Dictate, Rewrite, Command }
 
-    // A voice action that can't be undone waits here until a tap of Ctrl + Alt + Space confirms it.
+    // A voice action that can't be undone waits here until a tap of Ctrl + Shift + Space confirms it.
     private (VoiceAction Act, UiScreen Screen, DateTime Until)? _pending;
     private bool _confirming;
     private string _lastText = string.Empty;
@@ -118,10 +118,10 @@ public partial class App : Application
                 _rewriteHook.Start();
             }
 
-            // Ctrl + Alt + Space: say a command and the local model does it. Its hook goes in last so it sees keys first.
-            var commandCombo = new AppSettings { HotkeyCtrl = true, HotkeyWin = false, HotkeyAlt = true, HotkeyShift = false, HotkeyKey = "Space" };
+            // Ctrl + Shift + Space: say a command and the local model does it. Its hook goes in last so it sees keys first.
+            var commandCombo = new AppSettings { HotkeyCtrl = true, HotkeyWin = false, HotkeyAlt = false, HotkeyShift = true, HotkeyKey = "Space" };
             if (commandCombo.HotkeyLabel() == _settings.HotkeyLabel())
-                Log.Info("Voice control shortcut off: dictation already uses Ctrl + Alt + Space");
+                Log.Info("Voice control shortcut off: dictation already uses Ctrl + Shift + Space");
             else
             {
                 _commandHook = new HotkeyHook(commandCombo, action =>
@@ -174,7 +174,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// A press of Ctrl + Alt + Space while a risky action waits confirms it, on release, instead of recording.
+    /// A press of Ctrl + Shift + Space while a risky action waits confirms it, on release, instead of recording.
     /// Returns true when it handled the key.
     /// </summary>
     private bool ConfirmTap(HotkeyAction action)
@@ -314,7 +314,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Ctrl + Alt + Space: the local model picks one action for what was said, given the window in front as text,
+    /// Ctrl + Shift + Space: the local model picks one action for what was said, given the window in front as text,
     /// and Wispr Slop does it. Actions that can't be undone wait for a confirming tap. No Claude tokens.
     /// </summary>
     /// <returns>The line the pill shows at the end (wback do prints it).</returns>
@@ -345,7 +345,7 @@ public partial class App : Application
         if (Desktop.Risk(act, screen) is { } question)
         {
             _pending = (act, screen, DateTime.UtcNow.AddSeconds(8));
-            return Show(question + " Tap Ctrl+Alt+Space to do it", 8000);
+            return Show(question + " Tap Ctrl+Shift+Space to do it", 8000);
         }
         return await DoActionAsync(act, screen);
     }
@@ -405,7 +405,7 @@ public partial class App : Application
             {
                 if (!_audio.IsRecording && !_processing) _pill!.ShowMessage(text, ms: 1600);
             };
-            // wback do "<command>": voice control from text, for scripts and tests. Same flow as Ctrl + Alt + Space.
+            // wback do "<command>": voice control from text, for scripts and tests. Same flow as Ctrl + Shift + Space.
             _talk.RunCommand = said => Dispatcher.InvokeAsync(() => RunCommandAsync(said, Task.Run(Desktop.Read))).Task.Unwrap();
             _pill!.TalkLevelSource = () => _talk.Level;
             _pill.CaptionSource = () => _talk.Caption;

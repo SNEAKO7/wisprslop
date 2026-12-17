@@ -337,7 +337,7 @@ public sealed class TalkBack : IDisposable
 
     /// <summary>The prompt translator's on/off for the top of the host's menu. Call once, on the UI thread.</summary>
     public Forms.ToolStripMenuItem BuildVoiceControlToggle() =>
-        Toggle("Voice control: Ctrl+Alt+Space does what you say (local AI)", () => _settings.VoiceControl, v => _settings.VoiceControl = v);
+        Toggle("Voice control: Ctrl+Shift+Space does what you say (local AI)", () => _settings.VoiceControl, v => _settings.VoiceControl = v);
 
     /// <summary>Runs a voice command given as text (wback do), on the host's voice control; returns its result line.</summary>
     public Func<string, Task<string>>? RunCommand { get; set; }
@@ -345,7 +345,7 @@ public sealed class TalkBack : IDisposable
     /// <summary>The Voice control switch at the top of the menu.</summary>
     public bool VoiceControlOn => _settings.VoiceControl;
 
-    /// <summary>Ctrl + Alt + Space: the local model's one action for a spoken command, as JSON; null when it has none in time.</summary>
+    /// <summary>Ctrl + Shift + Space: the local model's one action for a spoken command, as JSON; null when it has none in time.</summary>
     public Task<string?> ChooseActionAsync(string said, string screen) =>
         _rewriter?.ChooseActionAsync(said, screen, TimeSpan.FromSeconds(15)) ?? Task.FromResult<string?>(null);
 

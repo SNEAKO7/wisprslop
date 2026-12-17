@@ -18,13 +18,13 @@ The network is used once, to download the model.
 | Double-tap **Ctrl + Space** | Hands-free: keep talking with keys released |
 | Press **Ctrl + Space** again | Finish hands-free dictation |
 | Hold **Ctrl + Win**, talk, release | Dictate a prompt and type the Slop translator's developer-ready version of it (double-tap for hands-free, as above) |
-| Hold **Ctrl + Alt + Space**, say a command, release | Voice control: Wispr Slop does it on your PC (see below) |
+| Hold **Ctrl + Shift + Space**, say a command, release | Voice control: Wispr Slop does it on your PC (see below) |
 | **Esc** | Cancel the current dictation |
 | Click the idle bar | Start hands-free dictation |
 
 Wispr Slop takes Ctrl + Space for itself, so apps no longer see it (in code editors it usually
-opens suggestions, and some Asian keyboard layouts use it to switch input). Ctrl + Shift + Space,
-Ctrl + Alt + Space and the like still reach your apps. To use Wispr Flow's Ctrl + Win instead, set
+opens suggestions, and some Asian keyboard layouts use it to switch input). Ctrl + Alt + Space and
+the like still reach your apps; Ctrl + Shift + Space is voice control. To use Wispr Flow's Ctrl + Win instead, set
 `"HotkeyWin": true` and `"HotkeyKey": ""` in `%LOCALAPPDATA%\WisprSlop\settings.json`; then
 Ctrl + Win + Space starts hands-free, other Ctrl + Win shortcuts cancel the dictation and go
 through, and the Ctrl + Win prompt rewrite is off.
@@ -111,7 +111,7 @@ Talk-back settings live in `%USERPROFILE%\.wispr-back\settings.json`:
 | `ReplyMode` | `"summary"` | `"summary"`: say a short summary (full text with Ctrl + Alt + D). `"full"`: read the whole reply |
 | `SummaryMaxWords` | `45` | Replies up to this many spoken words are said whole; the opening used for longer ones stops here |
 | `NaturalSpeech` | `true` | Rewrite summaries into casual speech with the local model before reading them |
-| `VoiceControl` | `true` | Ctrl + Alt + Space carries out spoken commands |
+| `VoiceControl` | `true` | Ctrl + Shift + Space carries out spoken commands |
 | `TranslatePrompts` | `true` | Ctrl + Win types the local model's developer-ready rewrite of what you dictate; off, it types what you said |
 | `AnnounceOtherSessions` | `true` | One line when another session finishes |
 | `AnnounceNeedsYou` | `true` | Speak permission prompts and questions |
@@ -205,7 +205,7 @@ answer within 15 seconds, Ctrl + Win types what you said and the pill says why. 
 
 ## Voice control
 
-Hold **Ctrl + Alt + Space**, say what to do, let go. Everything runs on your PC; no Claude tokens, no cloud.
+Hold **Ctrl + Shift + Space**, say what to do, let go. Everything runs on your PC; no Claude tokens, no cloud.
 
 | Say | It does |
 |---|---|
@@ -229,7 +229,7 @@ once the model is loaded, 8 s from cold, and about 3 GB of a 4 GB GPU in all. If
 while it works, the text goes to the clipboard instead of being typed.
 
 Safety: anything that can't be undone (clicking Send, Delete, Buy, Submit..., pressing Enter, Alt + F4,
-closing a tab) waits on the pill until you tap Ctrl + Alt + Space again within 8 seconds. It never types into
+closing a tab) waits on the pill until you tap Ctrl + Shift + Space again within 8 seconds. It never types into
 password boxes, and a click the model picks must name something you said.
 Limits: one action per command; apps that don't expose their controls (some games and custom-drawn apps)
 can only be driven with keys; descriptions come from a small 2B model, so check them on busy screens (the exact
