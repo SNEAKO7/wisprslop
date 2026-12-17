@@ -18,6 +18,7 @@ internal static class Native
     public const int WM_SYSKEYDOWN = 0x0104;
     public const int WM_SYSKEYUP = 0x0105;
     public const int WM_QUIT = 0x0012;
+    public const int WM_TIMER = 0x0113;
 
     public const int VK_CONTROL = 0x11;
     public const int VK_LCONTROL = 0xA2;
@@ -125,6 +126,9 @@ internal static class Native
 
     [DllImport("user32.dll")]
     public static extern int GetMessageW(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+    [DllImport("user32.dll")]
+    public static extern UIntPtr SetTimer(IntPtr hWnd, UIntPtr nIDEvent, uint uElapse, IntPtr lpTimerFunc);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

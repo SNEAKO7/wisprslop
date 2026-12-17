@@ -50,6 +50,9 @@ public sealed class HotkeyHook : IDisposable
     private bool _swallowSpaceUp, _swallowEscUp;
     private bool _triggerHeld; // the combo's key is down and was swallowed: swallow its repeats and release
     private bool _triggerDown; // the combo's key is physically down (tells a fresh press from auto-repeat)
+    private long _lastKeyAt;   // hook thread only
+
+    private const uint RehookMs = 15_000;
 
     public HotkeyHook(AppSettings settings, Action<HotkeyAction> onAction)
     {
@@ -68,7 +71,9 @@ public sealed class HotkeyHook : IDisposable
             ready.Set();
             if (_hook == IntPtr.Zero) return;
 
-            while (Native.GetMessageW(out _, IntPtr.Zero, 0, 0) > 0) { }
+            Native.SetTimer(IntPtr.Zero, UIntPtr.Zero, RehookMs, IntPtr.Zero);
+            while (Native.GetMessageW(out var msg, IntPtr.Zero, 0, 0) > 0)
+                if (msg.message == Native.WM_TIMER) Rehook();
 
             Native.UnhookWindowsHookEx(_hook);
             _hook = IntPtr.Zero;
@@ -84,6 +89,25 @@ public sealed class HotkeyHook : IDisposable
         if (_hook == IntPtr.Zero)
             throw new InvalidOperationException(
                 $"Could not install the keyboard hook (Win32 error {Marshal.GetLastWin32Error()}).");
+    }
+
+    /// <summary>
+    /// Windows silently removes a low-level keyboard hook whose callback once answered too late (LowLevelHooksTimeout),
+    /// e.g. while the PC is swamped or paging, and never says so: the shortcut just stops working until a restart.
+    /// Every 15 s, while no key is in play, the hook is put in again. (Windows gives no way to tell a removed hook from a
+    /// live one: unhooking a removed one still reports success, so it is simply replaced each time.)
+    /// No key can arrive in between: hook callbacks only run while this thread waits in GetMessage. This changes the order
+    /// of the app's hooks in Windows' chain; that only matters for combos that overlap, and the default ones don't
+    /// (Ctrl + Space and Ctrl + Shift + Space need their modifiers exactly, so Win held rules both out).
+    /// </summary>
+    private void Rehook()
+    {
+        if (_mode != Mode.Idle || _comboHeld || _triggerDown || Environment.TickCount64 - _lastKeyAt < 2000) return;
+        var fresh = Native.SetWindowsHookExW(Native.WH_KEYBOARD_LL, _proc, Native.GetModuleHandleW(null), 0);
+        if (fresh == IntPtr.Zero) return; // keep the old one
+        var old = _hook;
+        _hook = fresh;
+        Native.UnhookWindowsHookEx(old);
     }
 
     /// <summary>
@@ -120,6 +144,7 @@ public sealed class HotkeyHook : IDisposable
         try
         {
             var info = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
+            _lastKeyAt = Environment.TickCount64;
 
             // Ignore keystrokes we injected ourselves (the mask key and Ctrl+V).
             if (info.dwExtraInfo == (UIntPtr)Native.SlopTag)
