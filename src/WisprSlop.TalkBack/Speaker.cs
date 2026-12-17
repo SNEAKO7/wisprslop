@@ -250,6 +250,7 @@ internal sealed class Speaker : IDisposable
                 if (cts.IsCancellationRequested) break;
                 var samples = Synthesize(tts, chunk, cts.Token);
                 if (cts.IsCancellationRequested || samples.Length == 0) continue;
+                samples = Seam(samples, tts.SampleRate, chunk);
 
                 var volume = Math.Clamp(_settings.Volume, 0f, 2f);
                 if (Math.Abs(volume - 1f) > 0.001f)
@@ -308,6 +309,35 @@ internal sealed class Speaker : IDisposable
         var (busy, app) = MicCheck();
         if (busy) Log.Info($"Stopped speaking: microphone opened by {app}");
         return busy;
+    }
+
+    /// <summary>
+    /// Each piece comes back with about 0.37 s of silence before it and 0.52 s after (measured), so pieces played back to
+    /// back had ~0.9 s of dead air at every join: the main reason a reply sounded read out in bits. This keeps a short
+    /// natural edge and ends the piece with a breath-length pause: longer after a full stop than after a comma.
+    /// </summary>
+    internal static float[] Seam(float[] samples, int rate, string text)
+    {
+        const float Quiet = 0.012f;
+        var window = rate / 100; // 10 ms
+        int first = 0, last = samples.Length;
+        while (first + window < samples.Length && Peak(samples, first, window) < Quiet) first += window;
+        while (last - window > first && Peak(samples, last - window, window) < Quiet) last -= window;
+        if (last <= first) return samples;
+        first = Math.Max(0, first - rate * 40 / 1000); // keep the breath before the first sound
+        last = Math.Min(samples.Length, last + rate * 60 / 1000); // and the tail of the last one
+        var end = text.TrimEnd();
+        var pauseMs = end.EndsWith('.') || end.EndsWith('!') || end.EndsWith('?') || end.EndsWith('।') ? 320 : 160;
+        var output = new float[last - first + rate * pauseMs / 1000];
+        Array.Copy(samples, first, output, 0, last - first);
+        return output;
+
+        static float Peak(float[] s, int start, int count)
+        {
+            var max = 0f;
+            for (var i = start; i < start + count; i++) max = Math.Max(max, Math.Abs(s[i]));
+            return max;
+        }
     }
 
     private float[] Synthesize(OfflineTts tts, string text, CancellationToken ct)
