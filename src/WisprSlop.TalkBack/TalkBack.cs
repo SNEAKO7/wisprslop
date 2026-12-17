@@ -349,6 +349,12 @@ public sealed class TalkBack : IDisposable
     public Task<string?> ChooseActionAsync(string said, string screen) =>
         _rewriter?.ChooseActionAsync(said, screen, TimeSpan.FromSeconds(15)) ?? Task.FromResult<string?>(null);
 
+    /// <summary>Starts loading the local model now (a shortcut that may need it went down); no-op when loaded.</summary>
+    public void WarmModel() => _rewriter?.Warm();
+
+    /// <summary>Puts voice control's prompt for this screen in the model's cache while the user speaks; no-op when not loaded.</summary>
+    public Task PrimeAsync(string screen) => _rewriter?.PrimeAsync(screen) ?? Task.CompletedTask;
+
     /// <summary>What an image shows, written by the local model (voice control's "describe"); null without the image reader.</summary>
     public Task<string?> DescribeImageAsync(byte[] png) =>
         _rewriter?.DescribeImageAsync(png, TimeSpan.FromSeconds(30)) ?? Task.FromResult<string?>(null);

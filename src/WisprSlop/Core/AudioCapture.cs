@@ -57,7 +57,17 @@ public sealed class AudioCapture : IDisposable
         }
 
         _level = 0;
-        lock (_gate) return _samples.ToArray();
+        lock (_gate)
+        {
+            var all = _samples.ToArray();
+            // A long hands-free session grows the buffer (10 min of audio = a 61 MB buffer); don't keep that for the app's lifetime.
+            if (_samples.Capacity > SampleRate * 60)
+            {
+                _samples.Clear();
+                _samples.Capacity = SampleRate * 60;
+            }
+            return all;
+        }
     }
 
     private void OnData(object? sender, WaveInEventArgs e)

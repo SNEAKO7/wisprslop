@@ -32,8 +32,14 @@ public partial class App : Application
 
     private enum Session { Dictate, Rewrite, Command }
 
-    // A voice action that can't be undone waits here until a tap of Ctrl + Shift + Space confirms it.
-    private (VoiceAction Act, UiScreen Screen, DateTime Until)? _pending;
+    // A voice action that can't be undone waits here until a tap of Ctrl + Shift + Space confirms it; the steps of the
+    // command after it run once it is done.
+    private (VoiceAction Act, UiScreen Screen, IReadOnlyList<string> Steps, int Step, DateTime Until)? _pending;
+    // Voice control reads the window in front when the shortcut goes down, so it is ready (and in the model's cache)
+    // by the time the words are.
+    private Task<UiScreen>? _keyDownScreen;
+    // The last steps voice control ran, for "do that again", "undo that", "switch back", "the next one".
+    private readonly WisprBack.Core.SessionTimeline _timeline = new();
     private bool _confirming;
     private string _lastText = string.Empty;
 
@@ -105,6 +111,7 @@ public partial class App : Application
             _hook = new HotkeyHook(_settings, action =>
                 Dispatcher.BeginInvoke(DispatcherPriority.Send, () => OnHotkey(action, Session.Dictate)));
             _hook.Start();
+            TypingTarget.Start(); // remembers the last text box, for dictation when nothing typeable has the focus
 
             // Ctrl + Win dictates a prompt and types the Slop translator's developer-ready version of it. Its hook goes in
             // second so it sees keys first: Space while Ctrl + Win is held switches it to hands-free, as for dictation.
@@ -184,7 +191,7 @@ public partial class App : Application
             _pending = null;
             if (DateTime.UtcNow > p.Until) return false; // too late: this press starts a new command
             _confirming = true;
-            _ = DoActionAsync(p.Act, p.Screen);
+            _ = ConfirmedAsync(p.Act, p.Screen, p.Steps, p.Step);
             return true;
         }
         if (_confirming && action is HotkeyAction.Stop or HotkeyAction.Cancel or HotkeyAction.EnterHandsFree)
@@ -215,6 +222,7 @@ public partial class App : Application
             _audio.Start();
             _session = kind;
             _pill!.ShowRecording(handsFree);
+            Prepare(kind);
             return true;
         }
         catch (Exception ex)
@@ -224,6 +232,23 @@ public partial class App : Application
             _pill!.ShowMessage("Microphone unavailable", isError: true);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Work that can start while the user is still speaking: the local model starts loading for the shortcuts that may
+    /// need it, and voice control reads the window in front and puts it in the model's cache, so after the key is let go
+    /// only the command's words are new.
+    /// </summary>
+    private void Prepare(Session kind)
+    {
+        _keyDownScreen = null;
+        if (_talk is null) return;
+        if (kind == Session.Rewrite && _talk.TranslatorOn) _talk.WarmModel();
+        if (kind != Session.Command || !_talk.VoiceControlOn) return;
+        _talk.WarmModel();
+        var talk = _talk;
+        _keyDownScreen = Task.Run(Desktop.Read);
+        _ = _keyDownScreen.ContinueWith(t => talk.PrimeAsync(t.Result.Describe()), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
     private void CancelRecording()
@@ -243,8 +268,8 @@ public partial class App : Application
         await Task.Delay(120);
         var samples = _audio.Stop();
         var kind = _session;
-        // Voice control reads the window in front while Whisper works (the pill never takes the focus).
-        var screen = kind == Session.Command ? Task.Run(Desktop.Read) : null;
+        // Voice control read the window in front when the key went down (the pill never takes the focus).
+        var screen = kind == Session.Command ? _keyDownScreen ?? Task.Run(Desktop.Read) : null;
 
         try
         {
@@ -271,8 +296,11 @@ public partial class App : Application
 
             _lastText = text;
             _pill.ShowIdle();
+            // Focus on the desktop, a list, a button or the page around a box: type into the last text box instead.
+            var into = await Task.Run(TypingTarget.Restore);
             await TextInjector.InsertAsync(_settings.AppendSpace ? text + " " : text, _settings);
             if (note.Length > 0) _pill.ShowMessage(note, ms: 6000);
+            else if (into is not null) _pill.ShowMessage($"Typed into {(into.Length > 40 ? into[..39] + "…" : into)}", ms: 1800);
         }
         catch (OperationCanceledException)
         {
@@ -327,38 +355,97 @@ public partial class App : Application
         try { screen = await screenTask.WaitAsync(TimeSpan.FromSeconds(2)); }
         catch { screen = UiScreen.Empty; } // a hung app: decide on the command alone
 
-        // Everyday commands match a rule at once; the local model decides only what the rules miss.
-        VoiceAction? act = WisprBack.Core.VoiceRules.Match(said, screen.Controls.Select(c => c.Name).ToList()) is { } rule
-            ? new VoiceAction(rule.Action, rule.Target, rule.Text)
-            : null;
-        if (act is null)
-        {
-            _modelBusy = true;
-            try { act = VoiceAction.Parse(await _talk.ChooseActionAsync(said, screen.Describe())); }
-            finally { _modelBusy = false; }
-        }
-        if (act is null) return Show("Couldn't work that out");
-        if (act.Action == "click" && int.TryParse(act.Target, out var n) && n >= 1 && n <= screen.Controls.Count
-            && !WisprBack.Core.VoiceRules.Mentions(said, screen.Controls[n - 1].Name))
-            return Show("I can't find that on the screen");
-        Log.Info($"Voice control: “{said}” in {screen.App} ({screen.Controls.Count} controls) -> {act}");
-        if (Desktop.Risk(act, screen) is { } question)
-        {
-            _pending = (act, screen, DateTime.UtcNow.AddSeconds(8));
-            return Show(question + " Tap Ctrl+Shift+Space to do it", 8000);
-        }
-        return await DoActionAsync(act, screen);
+        // "Open Comet and go to youtube.com" is two steps: each one decided on the screen as it is by then.
+        var steps = WisprBack.Core.VoiceRules.Split(said);
+        return await RunStepsAsync(steps.Count > 0 ? steps : [said], 0, screen);
     }
 
-    private async Task<string> DoActionAsync(VoiceAction act, UiScreen screen)
+    private async Task<string> RunStepsAsync(IReadOnlyList<string> steps, int from, UiScreen? screen)
+    {
+        var line = "";
+        for (var i = from; i < steps.Count; i++)
+        {
+            var label = steps.Count > 1 ? $"{i + 1}/{steps.Count} · " : "";
+            screen ??= await Task.Run(Desktop.Read);
+            var (act, why) = await DecideAsync(steps[i], screen);
+            if (act is null) return Show(label + why);
+            Log.Info($"Voice control: “{steps[i]}” in {screen.App} ({screen.Controls.Count} controls) -> {act}");
+            if (Desktop.Risk(act, screen) is { } question)
+            {
+                _pending = (act, screen, steps, i, DateTime.UtcNow.AddSeconds(8));
+                return Show(label + question + " Tap Ctrl+Shift+Space to do it", 8000);
+            }
+            var before = Native.GetForegroundWindow();
+            line = await DoActionAsync(act, screen, label);
+            Remember(steps[i], act, screen, line);
+            if (i + 1 == steps.Count) break;
+            if (Failed(line)) return line; // the next step would act on the wrong screen
+            if (!await Desktop.SettleAsync(act, before, TimeSpan.FromSeconds(10)))
+                return Show(label + "It didn't finish loading, so I stopped", 4000);
+            screen = null; // read the screen again for the next step
+        }
+        return line;
+    }
+
+    /// <summary>The action for one step: a rule at once, else nothing for noise, else the local model.</summary>
+    private async Task<(VoiceAction? Act, string Why)> DecideAsync(string step, UiScreen screen)
+    {
+        var names = screen.Controls.Select(c => c.Name).ToList();
+        // "Again", "undo that", "switch back", "the next one": earlier steps of this session say what to do.
+        if (_timeline.Resolve(step, names, screen.App) is { } earlier)
+            return earlier.Action == "none"
+                ? (null, earlier.Text.Length > 0 ? earlier.Text : "Nothing to go back to")
+                : (new VoiceAction(earlier.Action, earlier.Target, earlier.Text), "");
+        if (WisprBack.Core.VoiceRules.Match(step, names) is { } rule)
+            return (new VoiceAction(rule.Action, rule.Target, rule.Text), "");
+        if (WisprBack.Core.VoiceRules.IsNoise(step)) return (null, "Didn't get a command");
+        VoiceAction? act;
+        _modelBusy = true;
+        try { act = VoiceAction.Parse(await _talk!.ChooseActionAsync(step, screen.Describe())); }
+        finally { _modelBusy = false; }
+        if (act is null) return (null, "Couldn't work that out");
+        if (act.Action == "none") return (null, "Didn't get a command");
+        if (act.Action == "click" && int.TryParse(act.Target, out var n) && n >= 1 && n <= screen.Controls.Count
+            && !WisprBack.Core.VoiceRules.Mentions(step, screen.Controls[n - 1].Name))
+            return (null, "I can't find that on the screen");
+        return (act, "");
+    }
+
+    // Result lines of Desktop.RunAsync that mean the step didn't happen.
+    private static bool Failed(string line) =>
+        new[] { "No ", "Couldn't", "I can't", "I don't", "Which", "The window changed", "Nothing", "That didn't", "That isn't", "Can't", "Didn't" }
+            .Any(p => line.StartsWith(p, StringComparison.Ordinal));
+
+    // A step that ran goes in the session timeline, with the window it left in front.
+    private void Remember(string said, VoiceAction act, UiScreen screen, string line)
+    {
+        if (Failed(line)) return;
+        var front = Native.GetForegroundWindow();
+        _timeline.Add(said, new WisprBack.Core.VoiceIntent(act.Action, act.Target, act.Text), screen.Title, screen.App,
+            screen.Controls.Select(c => (c.Role, c.Name)).ToList(), line, Desktop.Title(front), Desktop.AppName(front));
+    }
+
+    /// <summary>A confirmed risky step, then the rest of its command.</summary>
+    private async Task ConfirmedAsync(VoiceAction act, UiScreen screen, IReadOnlyList<string> steps, int step)
+    {
+        var before = Native.GetForegroundWindow();
+        var line = await DoActionAsync(act, screen);
+        Remember(steps[step], act, screen, line);
+        if (step + 1 >= steps.Count || Failed(line)) return;
+        if (await Desktop.SettleAsync(act, before, TimeSpan.FromSeconds(10))) await RunStepsAsync(steps, step + 1, null);
+    }
+
+    private async Task<string> DoActionAsync(VoiceAction act, UiScreen screen, string label = "")
     {
         if (act.Action == "describe") _pill!.ShowMessage("Looking at it…", ms: 0);
         _modelBusy = true; // "describe" uses the local model while this command is still processing
         try
         {
-            return Show(await Desktop.RunAsync(act, screen,
+            var line = await Desktop.RunAsync(act, screen,
                 text => TextInjector.InsertAsync(text, _settings), ClipboardImage, text => _talk?.Say(text),
-                png => _talk?.DescribeImageAsync(png) ?? Task.FromResult<string?>(null)));
+                png => _talk?.DescribeImageAsync(png) ?? Task.FromResult<string?>(null));
+            Show(label + line);
+            return line; // without the step label, so the caller can tell a failed step
         }
         finally
         {
@@ -433,6 +520,7 @@ public partial class App : Application
         _hook?.Dispose();
         _rewriteHook?.Dispose();
         _commandHook?.Dispose();
+        TypingTarget.Stop();
         _audio.Dispose();
         _talk?.Dispose();
         _tray?.Dispose();

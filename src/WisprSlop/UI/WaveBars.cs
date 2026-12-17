@@ -14,9 +14,11 @@ public sealed class WaveBars : FrameworkElement
     private const double BarWidth = 3;
     private const double BarGap = 3;
     private const double MinBar = 3;
+    private const double RedrawStep = 0.1; // px a bar must move from where it was drawn before it is redrawn
 
     private int _barCount;
     private double[] _heights = [];
+    private double[] _drawn = [];
     private double[] _weights = [];
     private double[] _jitter = [];
     private double _jitterAge;
@@ -36,6 +38,8 @@ public sealed class WaveBars : FrameworkElement
         {
             _barCount = value;
             _heights = new double[value];
+            Array.Fill(_heights, MinBar); // drawn at MinBar anyway; easing up from 0 only cost redraws
+            _drawn = new double[value];
             _weights = new double[value];
             _jitter = new double[value];
             Array.Fill(_jitter, 1.0);
@@ -76,9 +80,11 @@ public sealed class WaveBars : FrameworkElement
                 var target = MinBar + (max - MinBar) * Math.Min(1.0, level * _weights[i] * _jitter[i]);
                 var step = (target - _heights[i]) * (target > _heights[i] ? rise : fall);
                 _heights[i] += step;
-                moved |= Math.Abs(step) > 0.01;
+                moved |= Math.Abs(_heights[i] - _drawn[i]) >= RedrawStep;
             }
-            if (!moved) return; // settled (silence): nothing to redraw
+            // Room noise only nudges the bars by hundredths of a pixel: skip those frames, so each one
+            // isn't a full render of the glass window. Speech moves them pixels per frame and redraws every frame.
+            if (!moved) return;
         }
         else if (Visual == PillVisual.None) return;
 
@@ -97,6 +103,7 @@ public sealed class WaveBars : FrameworkElement
             var x = (w - total) / 2;
             for (var i = 0; i < BarCount; i++)
             {
+                _drawn[i] = _heights[i];
                 var bh = Math.Max(MinBar, _heights[i]);
                 var rect = new Rect(x, (h - bh) / 2, BarWidth, bh);
                 dc.DrawRoundedRectangle(Fill, null, rect, BarWidth / 2, BarWidth / 2);

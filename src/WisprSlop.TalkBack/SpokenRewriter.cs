@@ -28,6 +28,7 @@ public sealed partial class SpokenRewriter : IDisposable
     public const string ServerFolder = "llama.cpp";
 
     private const int ContextTokens = 2048; // the translator prompt is ~750 tokens + the request + a 300-token answer
+    private const int VisionContextTokens = 4096; // a screenshot (at most 1024 image tokens) + the prompt + the answer
     private const int MaxTokens = 80;
 
     private static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
@@ -39,6 +40,7 @@ public sealed partial class SpokenRewriter : IDisposable
     private readonly object _gate = new();
     private Process? _proc;
     private Task<bool>? _ready;
+    private bool _readyVision; // _ready's server has the image reader
     private int _port;
     private Timer? _idleTimer;
     private int _inFlight;
@@ -84,12 +86,21 @@ public sealed partial class SpokenRewriter : IDisposable
     /// <summary>Summaries shorter than this many words are said as they are.</summary>
     public int MinWords { get; set; } = 12;
 
-    /// <summary>Starts loading the model in the background (no-op when loaded or not installed). Call when the user sends a prompt.</summary>
+    /// <summary>
+    /// Starts loading the model (text-only) in the background; a cheap no-op when it is loaded or loading, not installed,
+    /// or after a failed start (no discrete GPU) within the retry wait. Call when the user sends a prompt or presses a
+    /// shortcut that will need the model. Unlike a request, it does not wait for dictation before loading, so the load
+    /// overlaps with speaking and transcribing; only the warm-up generation waits for dictation to end.
+    /// </summary>
     public void Warm()
     {
         if (_disposed || !Available) return;
         Touch();
-        _ = EnsureStarted();
+        lock (_gate)
+        {
+            if (_disposed || DateTime.UtcNow < _retryAfter || ServerUpLocked()) return;
+            StartLocked(vision: false, waitForDictation: false);
+        }
     }
 
     /// <summary>
@@ -375,30 +386,42 @@ public sealed partial class SpokenRewriter : IDisposable
         Log.Info("Natural speech model unloaded after idle time");
     }
 
+    /// <summary>The running (or loading) server, started text-only when none is; any server answers text requests.</summary>
     private Task<bool> EnsureStarted()
     {
         lock (_gate)
         {
             if (_disposed || DateTime.UtcNow < _retryAfter) return Task.FromResult(false);
-            if (_ready is not null && (!_ready.IsCompleted || (_ready.Result && _proc is { HasExited: false })))
-                return _ready;
-            StopLocked();
-            var ready = Task.Run(StartAsync);
-            _ready = ready;
-            // After a failed start (crash, no GPU), wait a while before trying again instead of on every reply.
-            ready.ContinueWith(t => { if (!t.Result) lock (_gate) _retryAfter = DateTime.UtcNow.AddMinutes(2); }, TaskScheduler.Default);
-            return ready;
+            if (ServerUpLocked()) return _ready!;
+            return StartLocked(vision: false);
         }
     }
 
-    private async Task<bool> StartAsync()
+    // _ready is loading, or finished loading and its process still runs.
+    private bool ServerUpLocked() =>
+        _ready is not null && (!_ready.IsCompleted || (_ready.Result && _proc is { HasExited: false }));
+
+    // Call under _gate. Replaces any server with a new one; vision adds the image reader and a bigger context.
+    private Task<bool> StartLocked(bool vision, bool waitForDictation = true)
+    {
+        StopLocked();
+        _readyVision = vision;
+        var ready = Task.Run(() => StartAsync(vision, waitForDictation));
+        _ready = ready;
+        // After a failed start (crash, no GPU), wait a while before trying again instead of on every reply.
+        ready.ContinueWith(t => { if (!t.Result) lock (_gate) _retryAfter = DateTime.UtcNow.AddMinutes(2); }, TaskScheduler.Default);
+        return ready;
+    }
+
+    private async Task<bool> StartAsync(bool vision, bool waitForDictation)
     {
         var sw = Stopwatch.StartNew();
         try
         {
-            // Loading moves ~1.3 GB to the GPU; don't do it while Whisper is transcribing.
+            // Loading moves ~1.3 GB to the GPU; a request doesn't do it while Whisper is transcribing. Warm() does, so
+            // the load overlaps with dictation, and waits only before the warm-up generation below.
             var waitUntil = DateTime.UtcNow.AddSeconds(30);
-            while (BusySafe() && DateTime.UtcNow < waitUntil) await Task.Delay(100).ConfigureAwait(false);
+            while (waitForDictation && BusySafe() && DateTime.UtcNow < waitUntil) await Task.Delay(100).ConfigureAwait(false);
 
             var device = FindDevice();
             if (device is null) return false;
@@ -412,17 +435,18 @@ public sealed partial class SpokenRewriter : IDisposable
                 RedirectStandardError = true,
                 WorkingDirectory = Path.GetDirectoryName(_serverExe)!,
             };
+            // With the image reader: room for one screenshot (at most 1024 image tokens) plus the prompt and answer.
+            var context = vision ? VisionContextTokens : ContextTokens;
             foreach (var a in new[]
                      {
                          "-m", _model, "--host", "127.0.0.1", "--port", port.ToString(CultureInfo.InvariantCulture),
-                         "-dev", device, "-ngl", "99", "-c", ContextTokens.ToString(CultureInfo.InvariantCulture),
+                         "-dev", device, "-ngl", "99", "-c", context.ToString(CultureInfo.InvariantCulture),
                          "-np", "1", "-t", "2", "--reasoning", "off", "--cache-ram", "0", "--no-webui", "--log-colors", "off",
                      })
                 psi.ArgumentList.Add(a);
-            if (CanSee)
+            if (vision)
             {
-                // The image reader, and room for one screenshot (at most 1024 image tokens) plus the prompt and answer.
-                foreach (var a in new[] { "--mmproj", _vision, "--image-max-tokens", "1024", "-c", "4096" })
+                foreach (var a in new[] { "--mmproj", _vision, "--image-max-tokens", "1024" })
                     psi.ArgumentList.Add(a);
             }
 
@@ -477,10 +501,13 @@ public sealed partial class SpokenRewriter : IDisposable
             }
 
             // One short request so the shared prompt prefix is cached and the GPU code paths are set up before the first reply.
+            // It computes on the GPU, so not next to Whisper.
+            waitUntil = DateTime.UtcNow.AddSeconds(30);
+            while (BusySafe() && DateTime.UtcNow < waitUntil) await Task.Delay(50).ConfigureAwait(false);
             try { await CompleteAsync("Okay.", Lang.English, null, CancellationToken.None, maxTokens: 1).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false); }
             catch (Exception ex) { Log.Error("Natural speech warm-up request failed", ex); }
 
-            Log.Info($"Natural speech model loaded in {sw.ElapsedMilliseconds} ms on {device} (pid {proc.Id}, port {port})");
+            Log.Info($"Natural speech model loaded{(vision ? " with the image reader" : "")} in {sw.ElapsedMilliseconds} ms on {device} (pid {proc.Id}, port {port})");
             Touch();
             return true;
         }

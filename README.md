@@ -216,6 +216,10 @@ Hold **Ctrl + Shift + Space**, say what to do, let go. Everything runs on your P
 | "copy that", "select all", "save", "new tab", "go back", "press control shift T" | Presses the keys |
 | "volume down", "mute", "lock my PC", "minimise this", "show desktop" | System actions |
 | "search for flights to Goa" | Web search in your default browser |
+| "go to github dot com", "open YouTube in Comet", "visit the Gmail website" | Opens the site in the browser you name (through its address bar, or by starting it), else the one in front, else your default |
+| "open Comet and go to youtube.com", "select all and copy", "type hello and press enter" | Chained commands run step by step; each step waits for the window or page to finish loading and looks at the screen again |
+| "do that again", "undo that", "switch back", "the next one" | Uses what it did in the last few minutes |
+| "scroll to the top", "go to tab 3", "zoom in", "next song", "pause" | Instant key and media actions |
 | "read the screen to me" | Reads the window's text aloud |
 | "describe this screenshot" / "describe the screen for Claude" | Describes a copied screenshot (Win + Shift + S) or the screen, plus the exact text in it, and types that into the box you are in, so Claude gets text instead of an image |
 
@@ -223,15 +227,19 @@ How it stays fast and light: everyday commands match fixed rules in under a mill
 usually finishes in 0.1 to 0.2 s. The window in front is read as text through Windows' accessibility interface
 (UI Automation, what screen readers use), not as screenshots. Only commands the rules don't know, such as
 "type hello in the search box", go to the local model (the natural-speech one, already loaded:
-about 0.5 s; up to 5 s when it has to load first). Text in images is read by Windows' own OCR on the CPU.
-Describing an image uses the same model's image reader (`mmproj-F16.gguf`, 668 MB, installed beside it): about 3 s
-once the model is loaded, 8 s from cold, and about 3 GB of a 4 GB GPU in all. If another window comes to the front
+about 0.25 s; the model starts loading and reads the screen as soon as you press the keys, so most of a cold start
+happens while you speak). The model can only pick controls that are on the screen. Text in images is read by Windows' own OCR on the CPU.
+Describing an image uses the same model's image reader (`mmproj-F16.gguf`, 668 MB, installed beside it), loaded only
+when you first describe something (about 0.7 GB more GPU memory until the model unloads after 3 idle minutes). If another window comes to the front
 while it works, the text goes to the clipboard instead of being typed.
 
 Safety: anything that can't be undone (clicking Send, Delete, Buy, Submit..., pressing Enter, Alt + F4,
 closing a tab) waits on the pill until you tap Ctrl + Shift + Space again within 8 seconds. It never types into
 password boxes, and a click the model picks must name something you said.
-Limits: one action per command; apps that don't expose their controls (some games and custom-drawn apps)
+A lone word it doesn't know ("well", "um") shows "Didn't get a command" and does nothing; one-word commands
+(copy, paste, undo, mute, screenshot) still work. A chained command stops when a step fails or a page doesn't load
+within 10 seconds.
+Limits: apps that don't expose their controls (some games and custom-drawn apps)
 can only be driven with keys; descriptions come from a small 2B model, so check them on busy screens (the exact
 text after "Text in it:" comes from OCR and is reliable).
 Turn it on or off with **Voice control** at the top of the menu. `wback do "open notepad"` runs a

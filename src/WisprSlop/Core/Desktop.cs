@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -33,7 +34,7 @@ public sealed record UiScreen(IntPtr Window, string Title, string App, IReadOnly
     }
 }
 
-/// <summary>One action the model chose: open, switch, click, type, key, search, system, read, describe or none.</summary>
+/// <summary>One action the model chose: open, switch, navigate, click, type, key, search, system, read, describe or none.</summary>
 public sealed record VoiceAction(string Action, string Target, string Text)
 {
     public static VoiceAction? Parse(string? json)
@@ -76,40 +77,103 @@ public static partial class Desktop
     // ----- reading the screen -----
 
     /// <summary>Reads the window in front. Call off the UI thread: a busy app can take a moment to answer.</summary>
-    public static UiScreen Read()
+    public static UiScreen Read() => Read(Native.GetForegroundWindow());
+
+    /// <summary>Reads the given window, in front or not.</summary>
+    public static UiScreen Read(IntPtr hwnd)
     {
-        var hwnd = Native.GetForegroundWindow();
         if (hwnd == IntPtr.Zero) return UiScreen.Empty;
+        var app = AppName(hwnd);
         var controls = new List<UiControl>();
         try
         {
-            var root = AutomationElement.FromHandle(hwnd);
-            var cache = new CacheRequest();
+            var cache = new CacheRequest { TreeScope = TreeScope.Subtree, TreeFilter = Wanted };
             cache.Add(AutomationElement.NameProperty);
             cache.Add(AutomationElement.ControlTypeProperty);
             cache.Add(AutomationElement.HasKeyboardFocusProperty);
             cache.Add(AutomationElement.IsPasswordProperty);
-            AutomationElementCollection found;
-            using (cache.Activate()) found = root.FindAll(TreeScope.Descendants, Wanted); // one cross-process call for all of them
+            cache.Add(AutomationElement.ClassNameProperty);
+            // One cross-process call: every wanted control of the window, with its properties and where it sits in the tree.
+            var root = AutomationElement.FromHandle(hwnd).GetUpdatedCache(cache);
 
-            var seen = new HashSet<string>();
-            foreach (AutomationElement e in found)
-            {
-                var c = e.Cached;
-                var typing = c.ControlType == ControlType.Edit || c.ControlType == ControlType.ComboBox || c.ControlType == ControlType.Document;
-                var name = Clip(Regex.Replace(c.Name ?? "", @"\s+", " ").Trim(), 60);
-                if (name.Length == 0 && !typing) continue;                           // a nameless button means nothing to the model
-                if (!typing && !c.HasKeyboardFocus && !seen.Add(c.ControlType.Id + name)) continue;
-                var role = c.ControlType.ProgrammaticName.Replace("ControlType.", "").ToLowerInvariant();
-                controls.Add(new UiControl(controls.Count + 1, role, name, c.HasKeyboardFocus, c.IsPassword, e));
-                if (controls.Count == MaxControls) break;
-            }
+            // In a browser the page comes first (its links, buttons and boxes are what people mean), then the browser's
+            // own controls (address bar, tabs), which keep up to 10 places. Other apps: screen-reader order, as before.
+            var page = new List<AutomationElement>();
+            var rest = new List<AutomationElement>();
+            Collect(root, false, IsBrowser(app), page, rest);
+            var onPage = Accept(page, inPage: true);
+            var around = Accept(rest, inPage: false);
+            var picked = Fit(onPage, MaxControls - Math.Min(10, around.Count));
+            picked.AddRange(Fit(around, MaxControls - picked.Count));
+            foreach (var c in picked)
+                controls.Add(new UiControl(controls.Count + 1, c.Role, c.Name, c.Focused, c.Password, c.E));
         }
         catch (Exception ex)
         {
             Log.Error("Reading the window in front failed", ex);
         }
-        return new UiScreen(hwnd, Clip(WindowTitle(hwnd), 80), AppName(hwnd), controls);
+        return new UiScreen(hwnd, Clip(WindowTitle(hwnd), 80), app, controls);
+    }
+
+    private readonly record struct Seen(AutomationElement E, string Role, string Name, bool Focused, bool Password, bool Typing);
+
+    /// <summary>The cached tree in reading order, split into the web page's controls and everything else.</summary>
+    private static void Collect(AutomationElement parent, bool inPage, bool browser, List<AutomationElement> page, List<AutomationElement> rest)
+    {
+        foreach (AutomationElement e in parent.CachedChildren)
+        {
+            var isPage = IsPage(e);
+            var here = inPage || browser && isPage;
+            // Chromium's own views (WebView, ContentsWebView, LocationIconView...) call themselves documents too: not controls.
+            if (!browser || isPage || e.Cached.ControlType != ControlType.Document) (here ? page : rest).Add(e);
+            Collect(e, here, browser, page, rest);
+        }
+    }
+
+    // A browser's web page is a Document; Chromium also calls its views one ("WebView", "LocationIconView").
+    private static bool IsPage(AutomationElement e) =>
+        e.Cached.ControlType == ControlType.Document && !(e.Cached.ClassName ?? "").EndsWith("View", StringComparison.Ordinal);
+
+    private static List<Seen> Accept(List<AutomationElement> found, bool inPage)
+    {
+        var list = new List<Seen>();
+        var seen = new Dictionary<string, int>();
+        foreach (var e in found)
+        {
+            var c = e.Cached;
+            var typing = c.ControlType == ControlType.Edit || c.ControlType == ControlType.ComboBox || c.ControlType == ControlType.Document;
+            var name = Clip(Regex.Replace(c.Name ?? "", @"\s+", " ").Trim(), 60);
+            if (name.Length == 0 && !typing) continue;                           // a nameless button means nothing to the model
+            var role = c.ControlType.ProgrammaticName.Replace("ControlType.", "").ToLowerInvariant();
+            var item = new Seen(e, role, name, c.HasKeyboardFocus, c.IsPassword, typing);
+            if (!typing && !c.HasKeyboardFocus)
+            {
+                // On a page a list row and the link inside it carry the same name: keep one, the link (it clicks).
+                var key = inPage ? name : role + name;
+                if (seen.TryGetValue(key, out var at))
+                {
+                    if (list[at].Role is "listitem" or "treeitem" && role is "hyperlink" or "button") list[at] = item;
+                    continue;
+                }
+                seen[key] = list.Count;
+            }
+            list.Add(item);
+        }
+        return list;
+    }
+
+    /// <summary>At most <paramref name="cap"/>: every box you can type in, the one with the cursor and the tabs first, then
+    /// the rest in reading order; the result stays in reading order.</summary>
+    private static List<Seen> Fit(List<Seen> list, int cap)
+    {
+        if (list.Count <= cap) return list;
+        var keep = new bool[list.Count];
+        var n = 0;
+        for (var i = 0; i < list.Count && n < cap; i++)
+            if (list[i].Typing || list[i].Focused || list[i].Role == "tabitem") { keep[i] = true; n++; }
+        for (var i = 0; i < list.Count && n < cap; i++)
+            if (!keep[i]) { keep[i] = true; n++; }
+        return list.Where((_, i) => keep[i]).ToList();
     }
 
     // ----- doing it -----
@@ -135,6 +199,8 @@ public static partial class Desktop
                     return await Task.Run(() => Open(a.Target));
                 case "switch":
                     return await Task.Run(() => Switch(a.Target));
+                case "navigate":
+                    return await NavigateAsync(a, type);
                 case "click":
                     return Find(a, s) is { } c ? await Task.Run(() => Click(c)) : "That isn't on the screen";
                 case "type":
@@ -303,13 +369,255 @@ public static partial class Desktop
             .FirstOrDefault();
         if (best.P is null) return Open(want);
 
-        var h = best.P.MainWindowHandle;
-        if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
-        // Windows lets the process that sent the last input take the foreground: send a key that does nothing.
-        Native.SendKey(Native.VK_MASK, keyUp: false);
-        Native.SendKey(Native.VK_MASK, keyUp: true);
-        SetForegroundWindow(h);
+        BringToFront(best.P.MainWindowHandle);
         return $"Switched to {Clip(best.P.MainWindowTitle.Length > 0 ? best.P.MainWindowTitle : best.P.ProcessName, 40)}";
+    }
+
+    // The open window that best matches an app name (by process or title), other than the given one.
+    private static IntPtr WindowFor(string want, IntPtr except) =>
+        Process.GetProcesses()
+            .Where(p => p.MainWindowHandle != IntPtr.Zero && p.MainWindowHandle != except && p.Id != Environment.ProcessId)
+            .Select(p => (H: p.MainWindowHandle, Score: Math.Max(VoiceRules.Score(want, p.ProcessName), VoiceRules.Score(want, p.MainWindowTitle))))
+            .Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score)
+            .Select(x => x.H)
+            .FirstOrDefault();
+
+    /// <summary>
+    /// After open, switch or navigate: waits, at most <paramref name="max"/>, until the new window is in front and its
+    /// controls have stopped changing (navigate: until the new page's address and title are there). Chained commands
+    /// call it between steps, then Read() again. True when it settled; other actions return true at once.
+    /// </summary>
+    public static async Task<bool> SettleAsync(VoiceAction done, IntPtr windowBefore, TimeSpan max)
+    {
+        if (done.Action is not ("open" or "switch" or "navigate")) return true;
+        var start = DateTime.UtcNow;
+        var page = done.Action == "navigate";
+        var site = page && ToUrl(done.Target) is { } u ? Site(u) : "";
+        var from = _navigatedFrom;
+        var nudged = false;
+        string? last = null;
+        DateTime changed = start, frontSince = start;
+        DateTime? readySince = null;
+        IntPtr was = IntPtr.Zero;
+        await Task.Delay(page ? 300 : 100);
+        while (DateTime.UtcNow - start < max)
+        {
+            var now = DateTime.UtcNow;
+            var fg = Native.GetForegroundWindow();
+            var front = fg != IntPtr.Zero && (page ? IsBrowser(AppName(fg)) : fg != windowBefore || done.Action == "switch");
+            if (!front && done.Action == "open" && !nudged && now - start > max / 2)
+            {
+                // Windows sometimes keeps a newly started app behind: bring its window forward.
+                nudged = true;
+                if (await Task.Run(() => WindowFor(done.Target, windowBefore)) is var w && w != IntPtr.Zero) BringToFront(w);
+            }
+            if (front)
+            {
+                if (fg != was)
+                {
+                    was = fg;
+                    frontSince = now;
+                    last = null;
+                    readySince = null;
+                }
+                try
+                {
+                    var (count, url, title) = await Task.Run(() => Look(fg));
+                    var ready = page
+                        ? url.Length > 0 && title.Length > 0
+                          && (site.Length > 0 && url.Contains(site, StringComparison.OrdinalIgnoreCase)
+                              || (fg == from.Window ? url != from.Url : fg != windowBefore))
+                        : count > 3 || count > 0 && now - frontSince >= TimeSpan.FromSeconds(1.5); // more than the caption buttons
+                    var sig = $"{count}|{url}|{title}";
+                    if (sig != last) (last, changed) = (sig, now);
+                    readySince = ready ? readySince ?? now : null;
+                    // Ready, and either nothing changed for half a second or it has been ready a while (busy pages never sit still).
+                    if (ready && (now - changed >= TimeSpan.FromMilliseconds(500) || now - readySince >= TimeSpan.FromSeconds(1.5)))
+                        return true;
+                }
+                catch (Exception ex) when (ex is ElementNotAvailableException or COMException or InvalidOperationException)
+                {
+                    // the window is still being built, or went away: look again
+                }
+            }
+            else
+            {
+                was = IntPtr.Zero;
+            }
+            await Task.Delay(200);
+        }
+        return false;
+    }
+
+    // ----- websites -----
+
+    private sealed record Browser(string Name, string Process, string Exe, string Folder, string[] Words);
+
+    // Folder: where it installs under %LOCALAPPDATA% or Program Files.
+    private static readonly Browser[] Browsers =
+    [
+        new("Comet", "comet", "comet.exe", @"Perplexity\Comet\Application", ["comet", "perplexity"]),
+        new("Chrome", "chrome", "chrome.exe", @"Google\Chrome\Application", ["chrome", "google"]),
+        new("Edge", "msedge", "msedge.exe", @"Microsoft\Edge\Application", ["edge", "msedge"]),
+        new("Firefox", "firefox", "firefox.exe", "Mozilla Firefox", ["firefox", "mozilla"]),
+        new("Brave", "brave", "brave.exe", @"BraveSoftware\Brave-Browser\Application", ["brave"]),
+        new("Opera", "opera", "opera.exe", @"Programs\Opera", ["opera"]),
+        new("Vivaldi", "vivaldi", "vivaldi.exe", @"Vivaldi\Application", ["vivaldi"]),
+        new("Arc", "arc", "arc.exe", "", ["arc"]),
+    ];
+
+    private static readonly HashSet<string> BrowserApps = new(
+        Browsers.Select(b => b.Process).Concat(["chromium", "zen", "librewolf", "waterfox", "iexplore"]), StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsBrowser(string app) => BrowserApps.Contains(app);
+
+    // The page before the last navigate (its window and address), so SettleAsync can tell when the new one is there.
+    private static (IntPtr Window, string Url) _navigatedFrom;
+
+    /// <summary>
+    /// Opens a website: in the browser named (its window brought to the front, or started with the address), else in the
+    /// browser in front, else in the default browser. In an open window it goes through the address bar like a person.
+    /// </summary>
+    private static async Task<string> NavigateAsync(VoiceAction a, Func<string, Task> type)
+    {
+        if (ToUrl(a.Target) is not { } url) return "Which website?";
+        var site = Site(url);
+        var b = KnownBrowser(a.Text);
+        var says = b is null ? $"Opening {site}" : $"Opening {site} in {b.Name}";
+        _navigatedFrom = (IntPtr.Zero, "");
+
+        var front = Native.GetForegroundWindow();
+        var frontApp = AppName(front);
+        var window = b is null ? (IsBrowser(frontApp) ? front : IntPtr.Zero)
+            : frontApp.Equals(b.Process, StringComparison.OrdinalIgnoreCase) ? front : await Task.Run(() => WindowOf(b.Process));
+        if (window != IntPtr.Zero)
+        {
+            if (window != front)
+            {
+                BringToFront(window);
+                for (var i = 0; i < 20 && Native.GetForegroundWindow() != window; i++) await Task.Delay(50);
+            }
+            if (Native.GetForegroundWindow() == window)
+            {
+                _navigatedFrom = (window, await Task.Run(() =>
+                {
+                    try { return Look(window).Url; }
+                    catch (Exception ex) when (ex is ElementNotAvailableException or COMException) { return ""; }
+                }));
+                PressKeys("ctrl+l"); // the address bar, its text selected
+                await Task.Delay(120);
+                if (Native.GetForegroundWindow() != window) return "The window changed, so I didn't type";
+                await type(url);
+                await Task.Delay(80);
+                PressKeys("delete"); // drops an address the browser may have filled in after it
+                PressKeys("enter");
+                return says;
+            }
+        }
+        // Not open, or it wouldn't come forward: hand the address to the browser itself (a running one opens a new tab).
+        if (b is not null && await Task.Run(() => Launch(b, url))) return says;
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        return b is null ? says : $"Couldn't start {b.Name} · opening {site} in the default browser";
+    }
+
+    /// <summary>"youtube.com", "x.org/path" or "https://…" as an http(s) address; a bare word gets ".com", words with spaces
+    /// become a web search. Null when there is nothing to open.</summary>
+    private static string? ToUrl(string target)
+    {
+        var t = target.Trim().Trim('"', '\'', '<', '>').TrimEnd('.', '/');
+        if (t.Length == 0) return null;
+        if (t.Contains(' ')) return "https://www.google.com/search?q=" + Uri.EscapeDataString(t);
+        if (!t.Contains("://"))
+            t = t.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) || t.StartsWith("127.") ? "http://" + t
+                : "https://" + (t.Contains('.') ? t : t + ".com");
+        return Uri.TryCreate(t, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u.AbsoluteUri : null;
+    }
+
+    // "https://www.youtube.com/" -> "youtube.com", for the pill and for spotting the page once it is there.
+    private static string Site(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) ? (u.Host.StartsWith("www.") ? u.Host[4..] : u.Host) : url;
+
+    private static Browser? KnownBrowser(string said)
+    {
+        var words = said.ToLowerInvariant().Split([' ', '-', '.', ','], StringSplitOptions.RemoveEmptyEntries);
+        return Browsers.FirstOrDefault(b => b.Words.Any(words.Contains));
+    }
+
+    private static IntPtr WindowOf(string process)
+    {
+        var found = IntPtr.Zero;
+        foreach (var p in Process.GetProcessesByName(process))
+        {
+            if (found == IntPtr.Zero) found = p.MainWindowHandle;
+            p.Dispose();
+        }
+        return found;
+    }
+
+    /// <summary>Starts the browser with the address. Windows finds it through App Paths; else the Start menu's browser
+    /// list or its usual folder.</summary>
+    private static bool Launch(Browser b, string url)
+    {
+        var arg = "\"" + url + "\"";
+        try
+        {
+            Process.Start(new ProcessStartInfo(b.Exe, arg) { UseShellExecute = true });
+            return true;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // not registered under App Paths
+        }
+        if (Installed(b) is not { } exe) return false;
+        Process.Start(new ProcessStartInfo(exe, arg) { UseShellExecute = true });
+        return true;
+    }
+
+    private static string? Installed(Browser b)
+    {
+        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+        {
+            // The browsers Windows offers under Default apps.
+            using var list = hive.OpenSubKey(@"SOFTWARE\Clients\StartMenuInternet");
+            foreach (var name in list?.GetSubKeyNames() ?? [])
+            {
+                using var cmd = list!.OpenSubKey(name + @"\shell\open\command");
+                var exe = (cmd?.GetValue("") as string)?.Split('"', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+                if (exe is not null && File.Exists(exe)
+                    && (name.Contains(b.Name, StringComparison.OrdinalIgnoreCase) || Path.GetFileName(exe).Equals(b.Exe, StringComparison.OrdinalIgnoreCase)))
+                    return exe;
+            }
+        }
+        if (b.Folder.Length == 0) return null;
+        return new[] { Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }
+            .Select(f => Path.Combine(Environment.GetFolderPath(f), b.Folder, b.Exe))
+            .FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>What a window shows right now: how many controls, and in a browser the page's address and title.</summary>
+    private static (int Count, string Url, string Title) Look(IntPtr h)
+    {
+        var cache = new CacheRequest { TreeScope = TreeScope.Subtree, TreeFilter = Wanted, AutomationElementMode = AutomationElementMode.None };
+        cache.Add(AutomationElement.ControlTypeProperty);
+        cache.Add(AutomationElement.ClassNameProperty);
+        cache.Add(AutomationElement.NameProperty);
+        cache.Add(ValuePattern.ValueProperty);
+        var count = 0;
+        string url = "", title = "";
+        Walk(AutomationElement.FromHandle(h).GetUpdatedCache(cache));
+        return (count, url, title);
+
+        void Walk(AutomationElement parent)
+        {
+            foreach (AutomationElement e in parent.CachedChildren)
+            {
+                count++;
+                if (url.Length == 0 && IsPage(e) && e.GetCachedPropertyValue(ValuePattern.ValueProperty) is string v && v.Contains("://"))
+                    (url, title) = (v, e.Cached.Name ?? "");
+                Walk(e);
+            }
+        }
     }
 
     // ----- keys and system -----
@@ -334,8 +642,9 @@ public static partial class Desktop
         "ctrl" or "control" => 0x11, "alt" => 0x12, "shift" => 0x10, "win" or "windows" => 0x5B,
         "enter" or "return" => 0x0D, "esc" or "escape" => 0x1B, "tab" => 0x09, "space" => 0x20,
         "backspace" => 0x08, "delete" or "del" => 0x2E, "insert" => 0x2D, "home" => 0x24, "end" => 0x23,
-        "pageup" => 0x21, "pagedown" => 0x22, "up" => 0x26, "down" => 0x28, "left" => 0x25, "right" => 0x27,
-        "printscreen" => 0x2C,
+        "pageup" or "pgup" => 0x21, "pagedown" or "pgdn" => 0x22, "up" => 0x26, "down" => 0x28, "left" => 0x25, "right" => 0x27,
+        "printscreen" => 0x2C, "plus" or "equals" or "=" => 0xBB, "minus" or "-" => 0xBD, "comma" or "," => 0xBC,
+        "period" or "dot" or "." => 0xBE, "slash" or "/" => 0xBF,
         _ when k.Length == 1 && char.IsAsciiLetterOrDigit(k[0]) => char.ToUpperInvariant(k[0]),
         _ when k.Length is 2 or 3 && k[0] == 'f' && int.TryParse(k[1..], out var f) && f is >= 1 and <= 12 => (ushort)(0x6F + f),
         _ => null,
@@ -348,6 +657,9 @@ public static partial class Desktop
             case "volume_up": for (var i = 0; i < 5; i++) Tap(0xAF); return "Volume up";
             case "volume_down": for (var i = 0; i < 5; i++) Tap(0xAE); return "Volume down";
             case "mute": Tap(0xAD); return "Mute toggled";
+            case "play_pause": Tap(0xB3); return "Play/pause";
+            case "next_track": Tap(0xB0); return "Next track";
+            case "prev_track": Tap(0xB1); return "Previous track";
             case "lock": LockWorkStation(); return "Locked";
             case "minimize": ShowWindow(window, 6); return "Minimised";
             case "maximize": ShowWindow(window, 3); return "Maximised";
@@ -418,6 +730,18 @@ public static partial class Desktop
 
     private static string Clip(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
 
+    /// <summary>Brings a window to the front (restoring it when minimised).</summary>
+    public static void BringToFront(IntPtr h)
+    {
+        if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
+        // Windows lets the process that sent the last input take the foreground: send a key that does nothing.
+        Native.SendKey(Native.VK_MASK, keyUp: false);
+        Native.SendKey(Native.VK_MASK, keyUp: true);
+        SetForegroundWindow(h);
+    }
+
+    public static string Title(IntPtr h) => WindowTitle(h);
+
     private static string WindowTitle(IntPtr h)
     {
         var sb = new StringBuilder(256);
@@ -425,7 +749,7 @@ public static partial class Desktop
         return sb.ToString();
     }
 
-    private static string AppName(IntPtr h)
+    public static string AppName(IntPtr h)
     {
         try
         {
