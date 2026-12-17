@@ -100,6 +100,10 @@ $llmDir = Join-Path $env:USERPROFILE '.wispr-back\models\qwen3.5-2b'
 $llmFile = 'Qwen3.5-2B-Q4_K_M.gguf'
 $llmUrl = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/$llmFile"
 $llmSha = 'aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223'
+# The same model's image reader (voice control: "describe this screenshot").
+$visionFile = 'mmproj-F16.gguf'
+$visionUrl = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/$visionFile"
+$visionSha = '7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7'
 try {
     if ((Get-Content (Join-Path $llamaDir 'build.txt') -ErrorAction SilentlyContinue) -ne $llamaBuild) {
         Write-Host "Downloading llama.cpp $llamaBuild for natural speech (about 30 MB)..."
@@ -130,6 +134,15 @@ try {
         if ((Get-FileHash $part -Algorithm SHA256).Hash -ne $llmSha) { Remove-Item $part -Force; throw 'the model does not match its checksum' }
         Move-Item $part $llmPath -Force
         curl.exe -L --fail -s -o (Join-Path $llmDir 'LICENSE') 'https://huggingface.co/Qwen/Qwen3.5-2B/raw/main/LICENSE'
+    }
+    $visionPath = Join-Path $llmDir $visionFile
+    if (-not (Test-Path $visionPath)) {
+        Write-Host 'Downloading the image reader for voice control (about 670 MB)...'
+        $part = "$visionPath.part"
+        curl.exe -L --fail --retry 5 --retry-all-errors -C - -o $part $visionUrl
+        if ($LASTEXITCODE -ne 0) { throw 'downloading the image reader failed (re-run to resume)' }
+        if ((Get-FileHash $part -Algorithm SHA256).Hash -ne $visionSha) { Remove-Item $part -Force; throw 'the image reader does not match its checksum' }
+        Move-Item $part $visionPath -Force
     }
 }
 catch {

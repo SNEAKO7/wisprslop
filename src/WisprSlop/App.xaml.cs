@@ -350,9 +350,21 @@ public partial class App : Application
         return await DoActionAsync(act, screen);
     }
 
-    private async Task<string> DoActionAsync(VoiceAction act, UiScreen screen) =>
-        Show(await Desktop.RunAsync(act, screen,
-            text => TextInjector.InsertAsync(text, _settings), ClipboardImage, text => _talk?.Say(text)));
+    private async Task<string> DoActionAsync(VoiceAction act, UiScreen screen)
+    {
+        if (act.Action == "describe") _pill!.ShowMessage("Looking at it…", ms: 0);
+        _modelBusy = true; // "describe" uses the local model while this command is still processing
+        try
+        {
+            return Show(await Desktop.RunAsync(act, screen,
+                text => TextInjector.InsertAsync(text, _settings), ClipboardImage, text => _talk?.Say(text),
+                png => _talk?.DescribeImageAsync(png) ?? Task.FromResult<string?>(null)));
+        }
+        finally
+        {
+            _modelBusy = false;
+        }
+    }
 
     private string Show(string line, int ms = 2500)
     {

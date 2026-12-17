@@ -349,6 +349,10 @@ public sealed class TalkBack : IDisposable
     public Task<string?> ChooseActionAsync(string said, string screen) =>
         _rewriter?.ChooseActionAsync(said, screen, TimeSpan.FromSeconds(15)) ?? Task.FromResult<string?>(null);
 
+    /// <summary>What an image shows, written by the local model (voice control's "describe"); null without the image reader.</summary>
+    public Task<string?> DescribeImageAsync(byte[] png) =>
+        _rewriter?.DescribeImageAsync(png, TimeSpan.FromSeconds(30)) ?? Task.FromResult<string?>(null);
+
     /// <summary>Reads text aloud now (voice control's "read the screen"), even when replies are muted.</summary>
     public void Say(string text)
     {

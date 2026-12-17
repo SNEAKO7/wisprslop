@@ -123,7 +123,9 @@ public static partial class Desktop
     }
 
     /// <summary>Carries out the action and returns the line for the pill. Call on the UI thread (typing pastes from it).</summary>
-    public static async Task<string> RunAsync(VoiceAction a, UiScreen s, Func<string, Task> type, Func<Stream?> clipboardImage, Action<string> say)
+    /// <param name="see">Describes a PNG with the local model; null when it can't (then only the text in it is typed).</param>
+    public static async Task<string> RunAsync(VoiceAction a, UiScreen s, Func<string, Task> type, Func<Stream?> clipboardImage,
+        Action<string> say, Func<byte[], Task<string?>> see)
     {
         try
         {
@@ -145,6 +147,7 @@ public static partial class Desktop
                         return box?.Password ?? AutomationElement.FocusedElement?.Current.IsPassword ?? false;
                     });
                     if (password) return "I don't type into password boxes";
+                    if (Native.GetForegroundWindow() != s.Window) return "The window changed, so I didn't type";
                     await type(a.Text);
                     return $"Typed “{Clip(a.Text, 40)}”";
                 }
@@ -168,10 +171,24 @@ public static partial class Desktop
                     var fromClipboard = a.Target.Equals("clipboard", StringComparison.OrdinalIgnoreCase);
                     var image = fromClipboard ? clipboardImage() : CaptureMonitor(s.Window);
                     if (image is null) return "No image on the clipboard";
+                    var png = await Task.Run(() => ToPng(image));
+                    image.Position = 0;
+                    // What it shows (the local model) and the exact text in it (Windows OCR), at the same time.
+                    var seen = see(png);
                     var text = await OcrAsync(image);
-                    if (text.Length == 0) return "No text found in it";
+                    var shows = Flat(await seen ?? "");
+                    if (shows.Length == 0 && text.Length == 0) return "Couldn't read anything in it";
+                    var line = (fromClipboard ? "[Image, described locally] " : "[Screen, described locally] ")
+                               + (shows.Length > 0 ? shows : "")
+                               + (text.Length > 0 ? (shows.Length > 0 ? " | Text in it: " : "Text in it: ") + Flat(text, " | ") : "");
+                    // Describing takes seconds: if another window came to the front meanwhile, never type into it.
+                    if (Native.GetForegroundWindow() != s.Window)
+                    {
+                        System.Windows.Clipboard.SetText(Clip(line, 4000));
+                        return "The window changed · copied it instead, paste with Ctrl+V";
+                    }
                     // One line: a newline could send the message, or run a command in a terminal.
-                    await type((fromClipboard ? "[Image as text] " : "[Screen as text] ") + Clip(string.Join(" | ", text.Split('\n')), 4000));
+                    await type(Clip(line, 4000));
                     return "Typed it as text: no image tokens";
                 }
                 default:
@@ -384,6 +401,20 @@ public static partial class Desktop
     }
 
     // ----- helpers -----
+
+    private static string Flat(string s, string join = " ") =>
+        string.Join(join, s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    /// <summary>The image as PNG, at most 1600 px wide (the model scales it to its token budget anyway).</summary>
+    private static byte[] ToPng(Stream image)
+    {
+        using var src = new Drawing.Bitmap(image);
+        var scale = Math.Min(1.0, 1600.0 / src.Width);
+        using var bmp = scale < 1 ? new Drawing.Bitmap(src, (int)(src.Width * scale), (int)(src.Height * scale)) : new Drawing.Bitmap(src);
+        using var ms = new MemoryStream();
+        bmp.Save(ms, Drawing.Imaging.ImageFormat.Png);
+        return ms.ToArray();
+    }
 
     private static string Clip(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
 

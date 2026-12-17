@@ -34,6 +34,7 @@ public sealed partial class SpokenRewriter : IDisposable
 
     private readonly string _serverExe;
     private readonly string _model;
+    private readonly string _vision;
     private readonly string? _deviceOverride;
     private readonly object _gate = new();
     private Process? _proc;
@@ -57,6 +58,7 @@ public sealed partial class SpokenRewriter : IDisposable
     {
         _serverExe = serverExe ?? Path.Combine(Paths.Dir, ServerFolder, "llama-server.exe");
         _model = modelPath ?? Path.Combine(Paths.ModelsDir, ModelFolder, ModelFile);
+        _vision = Path.Combine(Path.GetDirectoryName(_model)!, VisionFile);
         _deviceOverride = device;
     }
 
@@ -417,6 +419,12 @@ public sealed partial class SpokenRewriter : IDisposable
                          "-np", "1", "-t", "2", "--reasoning", "off", "--cache-ram", "0", "--no-webui", "--log-colors", "off",
                      })
                 psi.ArgumentList.Add(a);
+            if (CanSee)
+            {
+                // The image reader, and room for one screenshot (at most 1024 image tokens) plus the prompt and answer.
+                foreach (var a in new[] { "--mmproj", _vision, "--image-max-tokens", "1024", "-c", "4096" })
+                    psi.ArgumentList.Add(a);
+            }
 
             var tail = new Queue<string>();
             var proc = new Process { StartInfo = psi };
