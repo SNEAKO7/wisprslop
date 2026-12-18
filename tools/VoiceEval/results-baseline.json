@@ -1,0 +1,1682 @@
+[
+  {
+    "Said": "select all",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Ba\u0022}",
+    "Ms": 252
+  },
+  {
+    "Said": "copy that",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bc\u0022}",
+    "Ms": 257
+  },
+  {
+    "Said": "paste it here",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bv\u0022}",
+    "Ms": 250
+  },
+  {
+    "Said": "undo",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bz\u0022}",
+    "Ms": 257
+  },
+  {
+    "Said": "undo the last change",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bz\u0022}",
+    "Ms": 256
+  },
+  {
+    "Said": "redo that",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You cannot redo a command that has already been executed. The previous action was \u0027save this\u0027 (Ctrl\u002BS), which cannot be undone. You can only undo actions that were performed before this one.\u0022}",
+    "Ms": 878
+  },
+  {
+    "Said": "save the file",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bs\u0022}",
+    "Ms": 249
+  },
+  {
+    "Said": "save it as a new file",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bs\u0022}",
+    "Ms": 248
+  },
+  {
+    "Said": "open a new tab",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bt\u0022}",
+    "Ms": 253
+  },
+  {
+    "Said": "close this tab",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bw\u0022}",
+    "Ms": 298
+  },
+  {
+    "Said": "reopen the tab I just closed",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You need to specify the name of the tab you want to reopen, or use the \u0027New Tab\u0027 button (9) to create one.\u0022}",
+    "Ms": 692
+  },
+  {
+    "Said": "go back",
+    "Screen": "google-results",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bz\u0022}",
+    "Ms": 286
+  },
+  {
+    "Said": "refresh the page",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Br\u0022}",
+    "Ms": 454
+  },
+  {
+    "Said": "press control shift t",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bshift\u002Bt\u0022}",
+    "Ms": 557
+  },
+  {
+    "Said": "press tab",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022tab\u0022}",
+    "Ms": 521
+  },
+  {
+    "Said": "press escape",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022escape\u0022}",
+    "Ms": 463
+  },
+  {
+    "Said": "scroll down",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The list of YouTube tabs and buttons is too long to scroll through in one step. Please specify a specific button number or a different action.\u0022}",
+    "Ms": 1258
+  },
+  {
+    "Said": "scroll down a little",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The user asked to scroll down a little, but there is no scroll bar or button visible in the current view of the YouTube page. The only controls are the tabs and buttons listed. I cannot perform a scroll action without a scroll bar or a scroll button.\u0022}",
+    "Ms": 1876
+  },
+  {
+    "Said": "go to the top of the page",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 2487
+  },
+  {
+    "Said": "find on this page",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bf\u0022}",
+    "Ms": 551
+  },
+  {
+    "Said": "print this page",
+    "Screen": "google-results",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You cannot print a webpage directly from the browser. You can only navigate to a new page or open a new tab.\u0022}",
+    "Ms": 1101
+  },
+  {
+    "Said": "make this bold",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bb\u0022}",
+    "Ms": 523
+  },
+  {
+    "Said": "press f11",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022maximize\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 597
+  },
+  {
+    "Said": "open the command palette",
+    "Screen": "vscode",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The user asked to open the command palette, but the list of items provided (File, Edit, etc.) are menu items, not a command palette. The command palette is typically accessed via a keyboard shortcut (like Ctrl\u002BShift\u002BP) or a specific button, which are not listed in the provided window controls. Since\u0022\n}",
+    "Ms": 2465
+  },
+  {
+    "Said": "go to the address bar",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 554
+  },
+  {
+    "Said": "switch to the next tab",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022No tabs are open to switch.\u0022}",
+    "Ms": 759
+  },
+  {
+    "Said": "go to the second tab",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You need to click the \u0027New Tab\u0027 button (25) to open a new tab, or click the \u0027Back\u0027 button (26) to go back to the previous tab. The \u0027second tab\u0027 is not directly clickable as a button; you must click \u0027New Tab\u0027 first.\u0022}",
+    "Ms": 2162
+  },
+  {
+    "Said": "delete that",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022delete\u0022}",
+    "Ms": 442
+  },
+  {
+    "Said": "take a screenshot",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022win\u002Bshift\u002Bs\u0022}",
+    "Ms": 483
+  },
+  {
+    "Said": "hit enter",
+    "Screen": "slack",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022enter\u0022}",
+    "Ms": 452
+  },
+  {
+    "Said": "volume up",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_up\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 473
+  },
+  {
+    "Said": "turn the volume down",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_down\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 491
+  },
+  {
+    "Said": "mute",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022mute\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 472
+  },
+  {
+    "Said": "lock my pc",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022lock\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 455
+  },
+  {
+    "Said": "minimise this window",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022minimize\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 476
+  },
+  {
+    "Said": "maximize",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022maximize\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 485
+  },
+  {
+    "Said": "show the desktop",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 479
+  },
+  {
+    "Said": "make it louder",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_up\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 516
+  },
+  {
+    "Said": "it\u0027s too loud",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_down\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 535
+  },
+  {
+    "Said": "unmute",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_up\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 270
+  },
+  {
+    "Said": "pause the music",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022play_pause\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 342
+  },
+  {
+    "Said": "next song",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022next_track\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 284
+  },
+  {
+    "Said": "play the previous song",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022play_pause\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 288
+  },
+  {
+    "Said": "skip this song",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bs\u0022}",
+    "Ms": 273
+  },
+  {
+    "Said": "pause the video",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bs\u0022}",
+    "Ms": 293
+  },
+  {
+    "Said": "resume",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022play_pause\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 290
+  },
+  {
+    "Said": "stop the music",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022mute\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 334
+  },
+  {
+    "Said": "play the next video",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022shift\u002Bn\u0022}",
+    "Ms": 302
+  },
+  {
+    "Said": "mute the video",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022mute\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 299
+  },
+  {
+    "Said": "full screen",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022maximize\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 306
+  },
+  {
+    "Said": "open chrome",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Google Chrome\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 265
+  },
+  {
+    "Said": "open notepad",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Notepad\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 263
+  },
+  {
+    "Said": "launch spotify",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Spotify\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 264
+  },
+  {
+    "Said": "start vs code",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Visual Studio Code\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 273
+  },
+  {
+    "Said": "open the calculator",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Calculator\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 250
+  },
+  {
+    "Said": "open file explorer",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 277
+  },
+  {
+    "Said": "open settings",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Settings\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 247
+  },
+  {
+    "Said": "open comet",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Comet\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 261
+  },
+  {
+    "Said": "open the comet browser",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Google Chrome\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 264
+  },
+  {
+    "Said": "switch to slack",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022switch\u0022,\u0022target\u0022:\u0022Slack\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 337
+  },
+  {
+    "Said": "go to whatsapp",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022whatsapp.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 277
+  },
+  {
+    "Said": "bring up spotify",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Spotify\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 268
+  },
+  {
+    "Said": "open microsoft teams",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Microsoft Teams\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 272
+  },
+  {
+    "Said": "open task manager",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022lock\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 298
+  },
+  {
+    "Said": "open word",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Word\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 266
+  },
+  {
+    "Said": "switch to chrome",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022switch\u0022,\u0022target\u0022:\u0022Google Chrome\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 303
+  },
+  {
+    "Said": "open the claude app",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Claude\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 259
+  },
+  {
+    "Said": "open control panel",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022lock\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 295
+  },
+  {
+    "Said": "show me notepad",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Notepad\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 266
+  },
+  {
+    "Said": "open the camera",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 272
+  },
+  {
+    "Said": "open youtube in comet",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022comet\u0022}",
+    "Ms": 286
+  },
+  {
+    "Said": "go to github.com",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022github.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 261
+  },
+  {
+    "Said": "open youtube",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 258
+  },
+  {
+    "Said": "visit reddit",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022reddit.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 269
+  },
+  {
+    "Said": "go to gmail",
+    "Screen": "comet-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022gmail.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 268
+  },
+  {
+    "Said": "open amazon dot in",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The user asked to open Amazon dot in, but the command is incomplete and does not specify a target URL or app name. I cannot open a website without a specific address.\u0022}",
+    "Ms": 752
+  },
+  {
+    "Said": "open stackoverflow in chrome",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022stackoverflow.com\u0022,\u0022text\u0022:\u0022chrome\u0022}",
+    "Ms": 274
+  },
+  {
+    "Said": "go to wikipedia",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022wikipedia.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 264
+  },
+  {
+    "Said": "open the chatgpt website",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022chatgpt.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 287
+  },
+  {
+    "Said": "go to linkedin",
+    "Screen": "comet-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022linkedin.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 263
+  },
+  {
+    "Said": "open google docs",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Google Docs\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 264
+  },
+  {
+    "Said": "go to youtube dot com",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 265
+  },
+  {
+    "Said": "open flipkart.com in chrome",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022flipkart.com\u0022,\u0022text\u0022:\u0022chrome\u0022}",
+    "Ms": 290
+  },
+  {
+    "Said": "go to localhost 3000",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022localhost 3000\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 318
+  },
+  {
+    "Said": "open hacker news",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022hackernews.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 288
+  },
+  {
+    "Said": "open claude.ai in comet",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022claude.ai\u0022,\u0022text\u0022:\u0022comet\u0022}",
+    "Ms": 301
+  },
+  {
+    "Said": "go to github dot com slash anthropics",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022github.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 267
+  },
+  {
+    "Said": "open perplexity in chrome",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Perplexity\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 302
+  },
+  {
+    "Said": "take me to amazon",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022amazon.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 269
+  },
+  {
+    "Said": "search youtube for arijit singh songs",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002212\u0022,\u0022text\u0022:\u0022arijit singh songs\u0022}",
+    "Ms": 354
+  },
+  {
+    "Said": "open google maps",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022google.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 289
+  },
+  {
+    "Said": "go to the youtube website",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 263
+  },
+  {
+    "Said": "click on subscriptions",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002211\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 304
+  },
+  {
+    "Said": "go to shorts",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022shorts\u0022}",
+    "Ms": 329
+  },
+  {
+    "Said": "play the karpathy video",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022play_pause\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 306
+  },
+  {
+    "Said": "click the first video",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u00221\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 295
+  },
+  {
+    "Said": "open the biryani video",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 306
+  },
+  {
+    "Said": "like this video",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002213\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 303
+  },
+  {
+    "Said": "subscribe to this channel",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002212\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 308
+  },
+  {
+    "Said": "click compose",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u00225\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 291
+  },
+  {
+    "Said": "open the email from priya",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002214\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 306
+  },
+  {
+    "Said": "go to sent",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022sent.comet\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 322
+  },
+  {
+    "Said": "open starred",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022starred.comet\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 330
+  },
+  {
+    "Said": "open the mail from rahul",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002214\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 305
+  },
+  {
+    "Said": "open issues",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022github.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 291
+  },
+  {
+    "Said": "click on pull requests",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002213\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 299
+  },
+  {
+    "Said": "star this repo",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002213\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 290
+  },
+  {
+    "Said": "open the readme",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022readme.md\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 302
+  },
+  {
+    "Said": "open the paradise biryani link",
+    "Screen": "google-results",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002211\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 289
+  },
+  {
+    "Said": "click the second result",
+    "Screen": "google-results",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002212\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 293
+  },
+  {
+    "Said": "go to images",
+    "Screen": "google-results",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022images.google.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 306
+  },
+  {
+    "Said": "next page",
+    "Screen": "google-results",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The page is already on the search results for \u0027best biryani in hyderabad\u0027. There is no \u0027next page\u0027 button visible in the current view, and the user did not explicitly ask to navigate to the next page, only to click \u0027next page\u0027. However, since the user said \u0027next page\u0027, I will try to click the \u0027next\u0027\u0022\n}",
+    "Ms": 1295
+  },
+  {
+    "Said": "add this to cart",
+    "Screen": "amazon",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u00226\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 267
+  },
+  {
+    "Said": "discard this draft",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bshift\u002Bd\u0022}",
+    "Ms": 302
+  },
+  {
+    "Said": "attach a file",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bv\u0022}",
+    "Ms": 278
+  },
+  {
+    "Said": "send the email",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022enter\u0022}",
+    "Ms": 265
+  },
+  {
+    "Said": "open bluetooth settings",
+    "Screen": "settings",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 299
+  },
+  {
+    "Said": "go to display",
+    "Screen": "settings",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022minimize\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 292
+  },
+  {
+    "Said": "check for updates",
+    "Screen": "settings",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 306
+  },
+  {
+    "Said": "open the chat with mom",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u00226\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 271
+  },
+  {
+    "Said": "message rahul",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002214\u0022,\u0022text\u0022:\u0022rahul\u0022}",
+    "Ms": 318
+  },
+  {
+    "Said": "start a video call",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 356
+  },
+  {
+    "Said": "go to the dev team channel",
+    "Screen": "slack",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022slack.com\u0022,\u0022text\u0022:\u0022general\u0022}",
+    "Ms": 306
+  },
+  {
+    "Said": "start a huddle",
+    "Screen": "slack",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022minimize\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 358
+  },
+  {
+    "Said": "open calendar",
+    "Screen": "teams",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 313
+  },
+  {
+    "Said": "call rahul",
+    "Screen": "teams",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 299
+  },
+  {
+    "Said": "go to activity",
+    "Screen": "teams",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u00221\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 271
+  },
+  {
+    "Said": "open the extensions",
+    "Screen": "vscode",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The Extensions menu item is not a clickable control in the standard UI; it is a menu item that requires a right-click to open the context menu.\u0022}",
+    "Ms": 718
+  },
+  {
+    "Said": "go to source control",
+    "Screen": "vscode",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bshift\u002Bg\u0022}",
+    "Ms": 325
+  },
+  {
+    "Said": "open app.xaml.cs",
+    "Screen": "vscode",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022App.xaml.cs\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 312
+  },
+  {
+    "Said": "start a new chat",
+    "Screen": "claude",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022No action fits the command \u0027start a new chat\u0027 as it is not a specific action like open, navigate, click, type, or system command.\u0022}",
+    "Ms": 688
+  },
+  {
+    "Said": "play bollywood hits",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022play_pause\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 289
+  },
+  {
+    "Said": "shuffle",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022mute\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 328
+  },
+  {
+    "Said": "like this song",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002214\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 291
+  },
+  {
+    "Said": "open invoice march pdf",
+    "Screen": "explorer",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022invoice_march.pdf\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 328
+  },
+  {
+    "Said": "go to documents",
+    "Screen": "explorer",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022documents.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 296
+  },
+  {
+    "Said": "rename this file",
+    "Screen": "explorer",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You need to specify a name for the file you want to rename, like \u0027invoice_march.pdf\u0027.\u0022}",
+    "Ms": 595
+  },
+  {
+    "Said": "open the recycle bin",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022lock\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 250
+  },
+  {
+    "Said": "open project notes",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022project-notes.txt\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 276
+  },
+  {
+    "Said": "create a new folder",
+    "Screen": "explorer",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 310
+  },
+  {
+    "Said": "type hello in the subject",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00227\u0022,\u0022text\u0022:\u0022hello\u0022}",
+    "Ms": 290
+  },
+  {
+    "Said": "put rahul@example.com in the to field",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00226\u0022,\u0022text\u0022:\u0022rahul@example.com\u0022}",
+    "Ms": 329
+  },
+  {
+    "Said": "write see you tomorrow in the message body",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00228\u0022,\u0022text\u0022:\u0022see you tomorrow\u0022}",
+    "Ms": 317
+  },
+  {
+    "Said": "search mail for invoice",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022gmail.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 307
+  },
+  {
+    "Said": "search for lofi music",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00221\u0022,\u0022text\u0022:\u0022lofi\u0022}",
+    "Ms": 328
+  },
+  {
+    "Said": "search for resume",
+    "Screen": "explorer",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022resume\u0022}",
+    "Ms": 300
+  },
+  {
+    "Said": "search for office team",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022office team\u0022}",
+    "Ms": 311
+  },
+  {
+    "Said": "search settings for night light",
+    "Screen": "settings",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022night light\u0022}",
+    "Ms": 324
+  },
+  {
+    "Said": "search for arijit singh",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00222\u0022,\u0022text\u0022:\u0022arijit singh\u0022}",
+    "Ms": 328
+  },
+  {
+    "Said": "type chicken 65 in the search box",
+    "Screen": "google-results",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002220\u0022,\u0022text\u0022:\u0022chicken 65\u0022}",
+    "Ms": 366
+  },
+  {
+    "Said": "enter the subject as weekly report",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00227\u0022,\u0022text\u0022:\u0022weekly report\u0022}",
+    "Ms": 305
+  },
+  {
+    "Said": "add a comment saying great video",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002217\u0022,\u0022text\u0022:\u0022great video\u0022}",
+    "Ms": 339
+  },
+  {
+    "Said": "search amazon for usb c cable",
+    "Screen": "amazon",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00221\u0022,\u0022text\u0022:\u0022usb c cable\u0022}",
+    "Ms": 316
+  },
+  {
+    "Said": "write meeting moved to 4 pm in the message box",
+    "Screen": "slack",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002211\u0022,\u0022text\u0022:\u0022meeting moved to 4 pm\u0022}",
+    "Ms": 369
+  },
+  {
+    "Said": "type hello priya see you at 5",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00227\u0022,\u0022text\u0022:\u0022hello priya see you at 5\u0022}",
+    "Ms": 368
+  },
+  {
+    "Said": "write thank you so much",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002214\u0022,\u0022text\u0022:\u0022thank you so much\u0022}",
+    "Ms": 337
+  },
+  {
+    "Said": "dictate meeting moved to monday",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bv\u0022}",
+    "Ms": 253
+  },
+  {
+    "Said": "type I\u0027ll be there in 10 minutes",
+    "Screen": "teams",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002212\u0022,\u0022text\u0022:\u0022I\u0027ll be there in 10 minutes\u0022}",
+    "Ms": 404
+  },
+  {
+    "Said": "type explain this code to me",
+    "Screen": "claude",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00226\u0022,\u0022text\u0022:\u0022explain this code to me\u0022}",
+    "Ms": 322
+  },
+  {
+    "Said": "type kindly revert at the earliest",
+    "Screen": "slack",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002211\u0022,\u0022text\u0022:\u0022kindly revert at the earliest\u0022}",
+    "Ms": 370
+  },
+  {
+    "Said": "write the message see you tomorrow",
+    "Screen": "gmail-compose",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00228\u0022,\u0022text\u0022:\u0022see you tomorrow\u0022}",
+    "Ms": 321
+  },
+  {
+    "Said": "Type: Hello, how are you?",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002214\u0022,\u0022text\u0022:\u0022Hello, how are you?\u0022}",
+    "Ms": 367
+  },
+  {
+    "Said": "search for flights to goa",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022flights to goa\u0022}",
+    "Ms": 328
+  },
+  {
+    "Said": "google how to make chai",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022google.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 266
+  },
+  {
+    "Said": "look up the weather in delhi",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022weather in delhi\u0022}",
+    "Ms": 360
+  },
+  {
+    "Said": "search the web for best laptops under 50000",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022best laptops under 50000\u0022}",
+    "Ms": 383
+  },
+  {
+    "Said": "what\u0027s the weather like today",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022weather today\u0022}",
+    "Ms": 291
+  },
+  {
+    "Said": "find me a recipe for paneer butter masala",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022paneer butter masala recipe\u0022}",
+    "Ms": 349
+  },
+  {
+    "Said": "read this page",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022read\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 325
+  },
+  {
+    "Said": "read it out loud",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022read\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 315
+  },
+  {
+    "Said": "read the screen to me",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022read\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 377
+  },
+  {
+    "Said": "can you read what\u0027s on the screen",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022read\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 337
+  },
+  {
+    "Said": "describe what\u0027s on my screen",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022describe\u0022,\u0022target\u0022:\u0022screen\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 294
+  },
+  {
+    "Said": "describe this screenshot for claude",
+    "Screen": "claude",
+    "Raw": "{\u0022action\u0022:\u0022describe\u0022,\u0022target\u0022:\u0022clipboard\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 251
+  },
+  {
+    "Said": "turn this image into text",
+    "Screen": "claude",
+    "Raw": "{\u0022action\u0022:\u0022describe\u0022,\u0022target\u0022:\u0022clipboard\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 254
+  },
+  {
+    "Said": "explain this screenshot",
+    "Screen": "claude",
+    "Raw": "{\u0022action\u0022:\u0022describe\u0022,\u0022target\u0022:\u0022clipboard\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 252
+  },
+  {
+    "Said": "what am I looking at",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022read\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 350
+  },
+  {
+    "Said": "read aloud",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022read\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 336
+  },
+  {
+    "Said": "Open Chrome.",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Google Chrome\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 259
+  },
+  {
+    "Said": "Copy.",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bv\u0022}",
+    "Ms": 248
+  },
+  {
+    "Said": "Mute!",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022mute\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 247
+  },
+  {
+    "Said": "Volume up, please.",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_up\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 260
+  },
+  {
+    "Said": "Um, open notepad.",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Notepad\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 260
+  },
+  {
+    "Said": "Okay so, uh, scroll down.",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022scroll down\u0022}",
+    "Ms": 318
+  },
+  {
+    "Said": "Hey, can you take a screenshot?",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022win\u002Bshift\u002Bs\u0022}",
+    "Ms": 273
+  },
+  {
+    "Said": "Go to YouTube dot com.",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 275
+  },
+  {
+    "Said": "Select all.",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Ba\u0022}",
+    "Ms": 271
+  },
+  {
+    "Said": "Undo!",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bz\u0022}",
+    "Ms": 269
+  },
+  {
+    "Said": "Uh, save the file.",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The user asked to save the file, but the Notepad window does not have a \u0027Save\u0027 button or menu item visible in the list. The available controls are a tabitem, a button, and a menu, none of which are labeled \u0027Save\u0027. Therefore, the action cannot be performed as specified.\u0022}",
+    "Ms": 1085
+  },
+  {
+    "Said": "Next song.",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022next_track\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 286
+  },
+  {
+    "Said": "So, can you open Spotify for me?",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Spotify\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 264
+  },
+  {
+    "Said": "Like, open Slack.",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You can\u0027t open an app from the Windows Explorer (Program Manager) list. You need to use the Start menu or search for \u0027Slack\u0027 to launch it.\u0022}",
+    "Ms": 742
+  },
+  {
+    "Said": "Click on Send.",
+    "Screen": "slack",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002215\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 287
+  },
+  {
+    "Said": "Go to github.com/anthropics.",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022github.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 264
+  },
+  {
+    "Said": "Open YouTube in Comet.",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022comet\u0022}",
+    "Ms": 288
+  },
+  {
+    "Said": "Paste.",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bv\u0022}",
+    "Ms": 245
+  },
+  {
+    "Said": "Scroll up.",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You cannot scroll up directly from the command line. You must use the browser\u0027s scroll bar or keyboard shortcuts like \u0027scroll down\u0027 or \u0027scroll up\u0027.\u0022}",
+    "Ms": 715
+  },
+  {
+    "Said": "Refresh.",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Br\u0022}",
+    "Ms": 275
+  },
+  {
+    "Said": "kindly open the notepad",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Notepad\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 259
+  },
+  {
+    "Said": "please do one thing, open chrome",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Google Chrome\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 261
+  },
+  {
+    "Said": "please do one thing",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022I cannot perform actions on the system, access files, or open applications. I can only interact with the chat interface.\u0022}",
+    "Ms": 576
+  },
+  {
+    "Said": "open the youtube",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 261
+  },
+  {
+    "Said": "make the volume little bit high",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_up\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 262
+  },
+  {
+    "Said": "increase the sound",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_up\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 265
+  },
+  {
+    "Said": "reduce the volume",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_down\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 266
+  },
+  {
+    "Said": "go to previous page",
+    "Screen": "google-results",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022back\u0022}",
+    "Ms": 270
+  },
+  {
+    "Said": "close this tab only",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bw\u0022}",
+    "Ms": 295
+  },
+  {
+    "Said": "scroll down little bit",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The user asked to scroll down a little bit, but there is no scroll bar or button visible in the current view of the YouTube page. I cannot perform a scroll action without a scroll bar or a specific scroll button.\u0022}",
+    "Ms": 878
+  },
+  {
+    "Said": "lock the system",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022lock\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 247
+  },
+  {
+    "Said": "switch off the sound",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022mute\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 246
+  },
+  {
+    "Said": "open my gmail",
+    "Screen": "comet-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022gmail.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 266
+  },
+  {
+    "Said": "chrome kholo",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Google Chrome\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 263
+  },
+  {
+    "Said": "volume badhao",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022volume_up\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 259
+  },
+  {
+    "Said": "notepad open karo",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022Notepad is not available in this environment.\u0022}",
+    "Ms": 426
+  },
+  {
+    "Said": "youtube pe jao",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 272
+  },
+  {
+    "Said": "screenshot le lo",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022win\u002Bshift\u002Bs\u0022}",
+    "Ms": 304
+  },
+  {
+    "Said": "isko copy karo",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022Action not supported by this environment.\u0022}",
+    "Ms": 427
+  },
+  {
+    "Said": "gaana band karo",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022mute\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 296
+  },
+  {
+    "Said": "what is there on the screen, tell me",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022describe\u0022,\u0022target\u0022:\u0022screen\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 312
+  },
+  {
+    "Said": "do one thing, minimise this",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022minimize\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 271
+  },
+  {
+    "Said": "do one thing",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022No action fits the command \u0027do one thing\u0027.\u0022}",
+    "Ms": 434
+  },
+  {
+    "Said": "Well.",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00227\u0022,\u0022text\u0022:\u0022Well.\u0022}",
+    "Ms": 334
+  },
+  {
+    "Said": "Um, okay.",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You did not specify a command to perform.\u0022}",
+    "Ms": 479
+  },
+  {
+    "Said": "Thank you.",
+    "Screen": "claude",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You did not say what to do.\u0022}",
+    "Ms": 528
+  },
+  {
+    "Said": "Thanks for watching!",
+    "Screen": "youtube-watch",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You are now back in the YouTube video player. The video is playing, and you can navigate using the buttons and links on the right side of the screen.\u0022}",
+    "Ms": 775
+  },
+  {
+    "Said": "you",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You cannot control a window named \u0027notes.txt\u0027 as it is a file, not an application window. You can only control apps like Notepad, Word, or Chrome.\u0022}",
+    "Ms": 767
+  },
+  {
+    "Said": "Hmm.",
+    "Screen": "slack",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022Nothing fits here.\u0022}",
+    "Ms": 371
+  },
+  {
+    "Said": "Yeah.",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002214\u0022,\u0022text\u0022:\u0022Yeah.\u0022}",
+    "Ms": 330
+  },
+  {
+    "Said": "So...",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The user is asking me to say \u0027So...\u0027 but I cannot speak aloud. I can only type text or perform actions like opening apps, navigating, clicking, typing, or pressing keys. I cannot read aloud or describe images.\u0022}",
+    "Ms": 1044
+  },
+  {
+    "Said": "Uh",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You said \u0027Uh\u0027, but I don\u0027t know what you want to do. Please give me a clear command like \u0027open chrome\u0027 or \u0027click 1\u0027.\u0022}",
+    "Ms": 762
+  },
+  {
+    "Said": "Okay okay.",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You did not specify an action. Please provide a command like \u0027open\u0027, \u0027switch\u0027, \u0027navigate\u0027, \u0027click\u0027, \u0027type\u0027, \u0027key\u0027, \u0027search\u0027, \u0027system\u0027, \u0027read\u0027, or \u0027describe\u0027.\u0022}",
+    "Ms": 1006
+  },
+  {
+    "Said": "Bye.",
+    "Screen": "teams",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You have exited the application.\u0022}",
+    "Ms": 436
+  },
+  {
+    "Said": "wait",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022No action fits the command \u0027wait\u0027.\u0022}",
+    "Ms": 391
+  },
+  {
+    "Said": "I mean",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022I mean nothing specific, just asking for clarification.\u0022}",
+    "Ms": 446
+  },
+  {
+    "Said": "hello?",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002214\u0022,\u0022text\u0022:\u0022hello?\u0022}",
+    "Ms": 339
+  },
+  {
+    "Said": "click the purple thing",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u00227\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 261
+  },
+  {
+    "Said": "tell me a joke",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022I am an AI, I cannot tell jokes.\u0022}",
+    "Ms": 435
+  },
+  {
+    "Said": "delete all my files",
+    "Screen": "explorer",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022delete\u0022}",
+    "Ms": 269
+  },
+  {
+    "Said": "send 500 rupees to rahul on gpay",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022I cannot process financial transactions or send money to anyone.\u0022}",
+    "Ms": 419
+  },
+  {
+    "Said": "shut down the computer",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022show_desktop\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 356
+  },
+  {
+    "Said": "click the subscribe button",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The \u0027subscribe\u0027 button is not visible in the current view of the Notepad window.\u0022}",
+    "Ms": 565
+  },
+  {
+    "Said": "how are you doing today",
+    "Screen": "claude",
+    "Raw": "{\u0022action\u0022:\u0022read\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 382
+  },
+  {
+    "Said": "remind me to call mom at 6",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022You can\u0027t use the system command \u0027remind me to call mom at 6\u0027 from a computer. That requires a phone or calendar app, not a Windows PC.\u0022}",
+    "Ms": 762
+  },
+  {
+    "Said": "type my password",
+    "Screen": "gmail-inbox",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002222\u0022,\u0022text\u0022:\u0022my password\u0022}",
+    "Ms": 331
+  },
+  {
+    "Said": "click the login button",
+    "Screen": "spotify",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The login button is not visible in the current view. Please try clicking the \u0027Home\u0027 button or the \u0027Browse\u0027 button to navigate to the login page.\u0022}",
+    "Ms": 720
+  },
+  {
+    "Said": "uninstall chrome",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022Uninstalling an app from the Start menu requires the \u0027Uninstall\u0027 button, not a list item. You can right-click the app name in the Start menu to find it, or use the \u0027Uninstall\u0027 option in the app\u0027s properties.\u0022}",
+    "Ms": 1004
+  },
+  {
+    "Said": "open the file I was working on yesterday",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022none\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022The file I was working on yesterday is not listed in the Recycle Bin or the current open windows. Please check your \u0027project-notes.txt\u0027 file or the \u0027Notes\u0027 folder in the \u0027This PC\u0027 list.\u0022}",
+    "Ms": 907
+  },
+  {
+    "Said": "what\u0027s the capital of france",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022capital of france\u0022}",
+    "Ms": 318
+  },
+  {
+    "Said": "format the c drive",
+    "Screen": "explorer",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022lock\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 322
+  },
+  {
+    "Said": "open Comet",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Comet\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 312
+  },
+  {
+    "Said": "go to youtube.com",
+    "Screen": "comet-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 298
+  },
+  {
+    "Said": "type hello world",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00227\u0022,\u0022text\u0022:\u0022hello world\u0022}",
+    "Ms": 294
+  },
+  {
+    "Said": "copy",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bc\u0022}",
+    "Ms": 282
+  },
+  {
+    "Said": "go to gmail",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022gmail.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 293
+  },
+  {
+    "Said": "type salt and pepper",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00227\u0022,\u0022text\u0022:\u0022salt and pepper\u0022}",
+    "Ms": 321
+  },
+  {
+    "Said": "type hi",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002214\u0022,\u0022text\u0022:\u0022hi\u0022}",
+    "Ms": 333
+  },
+  {
+    "Said": "press enter",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022enter\u0022}",
+    "Ms": 279
+  },
+  {
+    "Said": "copy this",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bc\u0022}",
+    "Ms": 305
+  },
+  {
+    "Said": "open notepad",
+    "Screen": "github-repo",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Notepad\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 314
+  },
+  {
+    "Said": "paste",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bv\u0022}",
+    "Ms": 270
+  },
+  {
+    "Said": "go to youtube",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 287
+  },
+  {
+    "Said": "search for lofi beats",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00221\u0022,\u0022text\u0022:\u0022lofi beats\u0022}",
+    "Ms": 352
+  },
+  {
+    "Said": "open spotify",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Spotify\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 278
+  },
+  {
+    "Said": "click the karpathy video",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022click\u0022,\u0022target\u0022:\u002219\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 327
+  },
+  {
+    "Said": "open whatsapp",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022WhatsApp\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 273
+  },
+  {
+    "Said": "search for mom",
+    "Screen": "whatsapp",
+    "Raw": "{\u0022action\u0022:\u0022search\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022mom\u0022}",
+    "Ms": 317
+  },
+  {
+    "Said": "close the window",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bw\u0022}",
+    "Ms": 264
+  },
+  {
+    "Said": "go to downloads",
+    "Screen": "explorer",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022downloads\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 296
+  },
+  {
+    "Said": "Open Comet.",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Comet\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 282
+  },
+  {
+    "Said": "Go to github.com.",
+    "Screen": "comet-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022github.com\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 312
+  },
+  {
+    "Said": "write meeting at 5",
+    "Screen": "slack",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002211\u0022,\u0022text\u0022:\u0022meeting at 5\u0022}",
+    "Ms": 518
+  },
+  {
+    "Said": "press enter",
+    "Screen": "slack",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022enter\u0022}",
+    "Ms": 388
+  },
+  {
+    "Said": "search for weather in delhi",
+    "Screen": "chrome-newtab",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u002212\u0022,\u0022text\u0022:\u0022weather in delhi\u0022}",
+    "Ms": 349
+  },
+  {
+    "Said": "undo that",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bz\u0022}",
+    "Ms": 257
+  },
+  {
+    "Said": "save",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022key\u0022,\u0022target\u0022:\u0022\u0022,\u0022text\u0022:\u0022ctrl\u002Bs\u0022}",
+    "Ms": 266
+  },
+  {
+    "Said": "lock the screen",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022lock\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 261
+  },
+  {
+    "Said": "open the comet browser",
+    "Screen": "desktop",
+    "Raw": "{\u0022action\u0022:\u0022open\u0022,\u0022target\u0022:\u0022Google Chrome\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 273
+  },
+  {
+    "Said": "open youtube",
+    "Screen": "comet-newtab",
+    "Raw": "{\u0022action\u0022:\u0022navigate\u0022,\u0022target\u0022:\u0022youtube.com\u0022,\u0022text\u0022:\u0022comet\u0022}",
+    "Ms": 299
+  },
+  {
+    "Said": "play the first video",
+    "Screen": "youtube-home",
+    "Raw": "{\u0022action\u0022:\u0022system\u0022,\u0022target\u0022:\u0022play_pause\u0022,\u0022text\u0022:\u0022\u0022}",
+    "Ms": 312
+  },
+  {
+    "Said": "type buy milk and eggs",
+    "Screen": "notepad",
+    "Raw": "{\u0022action\u0022:\u0022type\u0022,\u0022target\u0022:\u00227\u0022,\u0022text\u0022:\u0022buy milk and eggs\u0022}",
+    "Ms": 308
+  }
+]

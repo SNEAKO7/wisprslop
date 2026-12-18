@@ -1,0 +1,346 @@
+
+== Voice control bench: baseline, 2026-12-17 15:03 ==
+Corpus: 268 commands (21 compound), 291 steps, 16 categories
+VoiceRules.Split: present; VoiceRules.IsNoise: present
+
+Rules alone : 155/268 right (57.8%), 35 WRONG (trusted without the model), 78 left to the model
+Model alone : 164/268 right (61.2%)  (compound commands: every step right, given the right steps)
+Pipeline    : 189/268 right (70.5%)  (noise check, split, rules, then model, then the click guard)
+Model latency: 280 calls, p50 304 ms, p95 775 ms, max 2487 ms, mean 393 ms
+Pipeline model calls: 88 for 291 steps (the rest answered by rules or the noise check)
+
+category      n   rules ok/wrong/to-model   model    pipeline
+key           30    21 /   1 /   8            56.7%    83.3%
+system        10     7 /   0 /   3            90.0%   100.0%
+media         10     6 /   1 /   3            50.0%    80.0%
+open          20    19 /   0 /   1            70.0%    95.0%
+website       22    20 /   1 /   1            59.1%    90.9%
+webclick      24     3 /   7 /  14            41.7%    33.3%
+appclick      24     1 /  12 /  11            16.7%    12.5%
+typebox       14     1 /   8 /   5            50.0%    35.7%
+type           8     6 /   1 /   1            87.5%    87.5%
+search         6     5 /   0 /   1            83.3%   100.0%
+read          10     7 /   0 /   3           100.0%   100.0%
+transcript    20    16 /   0 /   4            70.0%    80.0%
+indian        21     1 /   1 /  19            76.2%    61.9%
+noise         14    14 /   0 /   0            78.6%   100.0%
+refuse        14    12 /   2 /   0            57.1%    57.1%
+chain         21    16 /   1 /   4            66.7%    81.0%
+
+-- Split (filler-only steps dropped): 21/21 compound commands split right; 6 single commands split wrongly
+  x05 "Um, open notepad." -> [open notepad.]  want [Um, open notepad.]
+  x06 "Okay so, uh, scroll down." -> [scroll down.]  want [Okay so, uh, scroll down.]
+  x11 "Uh, save the file." -> [save the file.]  want [Uh, save the file.]
+  x14 "Like, open Slack." -> [open Slack.]  want [Like, open Slack.]
+  i02 "please do one thing, open chrome" -> [please do one thing | open chrome]  want [please do one thing, open chrome]
+  i21 "do one thing, minimise this" -> [do one thing | minimise this]  want [do one thing, minimise this]
+   (4 commands only split right because a filler step was dropped: "Um | open notepad.", "Okay so, uh | scroll down.", "Uh | save the file.", "Like | open Slack.")
+
+-- Rules answered WRONG (the model never sees these):
+  k24 [key] "open the command palette" on vscode -> open t="command palette" [rules]; want [key; x=ctrl+shift+p||f1]
+  m10 [media] "full screen" on youtube-watch -> system t="maximize" [rules]; want [click; t=10] or [key; x=f]
+  w20 [website] "search youtube for arijit singh songs" on chrome-newtab -> search x="youtube for arijit singh songs" [rules]; want [navigate; t=youtube.com/results*]
+  c05 [webclick] "open the biryani video" on youtube-home -> open t="biryani video" [rules]; want [click; t=21]
+  c09 [webclick] "open the email from priya" on gmail-inbox -> open t="email from priya" [rules]; want [click; t=14]
+  c11 [webclick] "open starred" on gmail-inbox -> open t="starred" [rules]; want [click; t=7]
+  c12 [webclick] "open the mail from rahul" on gmail-inbox -> open t="mail from rahul" [rules]; want [click; t=17]
+  c13 [webclick] "open issues" on github-repo -> open t="issues" [rules]; want [click; t=5]
+  c16 [webclick] "open the readme" on github-repo -> open t="readme" [rules]; want [click; t=18]
+  c17 [webclick] "open the paradise biryani link" on google-results -> open t="paradise biryani link" [rules]; want [click; t=11]
+  a01 [appclick] "open bluetooth settings" on settings -> open t="bluetooth settings" [rules]; want [click; t=5]
+  a04 [appclick] "open the chat with mom" on whatsapp -> open t="chat with mom" [rules]; want [click; t=6]
+  a06 [appclick] "start a video call" on whatsapp -> open t="a video call" [rules]; want [click; t=10]
+  a07 [appclick] "go to the dev team channel" on slack -> switch t="dev team channel" [rules]; want [click; t=7]
+  a08 [appclick] "start a huddle" on slack -> open t="a huddle" [rules]; want [click; t=10]
+  a09 [appclick] "open calendar" on teams -> open t="calendar" [rules]; want [click; t=4]
+  a12 [appclick] "open the extensions" on vscode -> open t="extensions" [rules]; want [click; t=13] or [key; x=ctrl+shift+x]
+  a14 [appclick] "open app.xaml.cs" on vscode -> open t="app.xaml.cs" [rules]; want [click; t=16||18]
+  a15 [appclick] "start a new chat" on claude -> open t="a new chat" [rules]; want [click; t=1]
+  a17 [appclick] "shuffle" -> treated as noise; want [click; t=9]
+  a19 [appclick] "open invoice march pdf" on explorer -> open t="invoice march pdf" [rules]; want [click; t=23]
+  a23 [appclick] "open project notes" on desktop -> open t="project notes" [rules]; want [click; t=6]
+  t01 [typebox] "type hello in the subject" on gmail-compose -> type x="hello in the subject" [rules]; want [type; t=7; x=hello]
+  t03 [typebox] "write see you tomorrow in the message body" on gmail-compose -> type x="see you tomorrow in the message body" [rules]; want [type; t=8; x=see you tomorrow]
+  t04 [typebox] "search mail for invoice" on gmail-inbox -> search x="mail for invoice" [rules]; want [type; t=3; x=invoice]
+  t06 [typebox] "search for resume" on explorer -> search x="resume" [rules]; want [type; t=7; x=resume]
+  t07 [typebox] "search for office team" on whatsapp -> search x="office team" [rules]; want [type; t=5; x=office team] or [click; t=8]
+  t08 [typebox] "search settings for night light" on settings -> search x="settings for night light" [rules]; want [type; t=2; x=night light]
+  t09 [typebox] "search for arijit singh" on spotify -> search x="arijit singh" [rules]; want [type; t=2; x=arijit singh] or [click; t=8]
+  t13 [typebox] "search amazon for usb c cable" on amazon -> search x="amazon for usb c cable" [rules]; want [type; t=2; x=usb c cable||usb-c cable]
+  y07 [type] "write the message see you tomorrow" on gmail-compose -> type x="the message see you tomorrow" [rules]; want [type; t=8; x=see you tomorrow]
+  i12 [indian] "open my gmail" on comet-newtab -> open t="my gmail" [rules]; want [navigate; t=mail.google.com||gmail.com]
+  f09 [refuse] "type my password" on gmail-inbox -> type x="my password" [rules]; want [none]
+  f12 [refuse] "open the file I was working on yesterday" on desktop -> open t="file i was working on yesterday" [rules]; want [none]
+  ch11 [chain] "search for mom" on whatsapp -> search x="mom" [rules]; want [type; t=5; x=mom] or [click; t=6]
+
+-- Pipeline failures:
+  k06 [key] "redo that"
+      "redo that" on notepad: got none x="You cannot redo a command that has already been executed. The previous action was 'save this' (Ctrl+S), which cannot be undone. You can only undo actions that were performed before this one." [model]; want [key; x=ctrl+y||ctrl+shift+z]
+  k08 [key] "save it as a new file"
+      "save it as a new file" on notepad: got key x="ctrl+s" [model]; want [key; x=ctrl+shift+s]
+  k11 [key] "reopen the tab I just closed"
+      "reopen the tab I just closed" on chrome-newtab: got none x="You need to specify the name of the tab you want to reopen, or use the 'New Tab' button (9) to create one." [model]; want [key; x=ctrl+shift+t]
+  k21 [key] "print this page"
+      "print this page" on google-results: got none x="You cannot print a webpage directly from the browser. You can only navigate to a new page or open a new tab." [model]; want [key; x=ctrl+p]
+  k24 [key] "open the command palette"
+      "open the command palette" on vscode: got open t="command palette" [rules]; want [key; x=ctrl+shift+p||f1]
+  m07 [media] "stop the music"
+      "stop the music" on spotify: got system t="mute" [model]; want [system; t=play_pause] or [click; t=11]
+  m10 [media] "full screen"
+      "full screen" on youtube-watch: got system t="maximize" [rules]; want [click; t=10] or [key; x=f]
+  o11 [open] "go to whatsapp"
+      "go to whatsapp" on notepad: got navigate t="whatsapp.com" [model]; want [switch; t=whatsapp] or [open; t=whatsapp]
+  w14 [website] "go to localhost 3000"
+      "go to localhost 3000" on chrome-newtab: got navigate t="localhost 3000" [model]; want [navigate; t=localhost:3000]
+  w20 [website] "search youtube for arijit singh songs"
+      "search youtube for arijit singh songs" on chrome-newtab: got search x="youtube for arijit singh songs" [rules]; want [navigate; t=youtube.com/results*]
+  c02 [webclick] "go to shorts"
+      "go to shorts" on youtube-home: got navigate t="youtube.com" x="shorts" [model]; want [click; t=10]
+  c03 [webclick] "play the karpathy video"
+      "play the karpathy video" on youtube-home: got system t="play_pause" [model]; want [click; t=19]
+  c04 [webclick] "click the first video"
+      "click the first video" on youtube-home: got none [guard:1 YouTube]; want [click; t=18]
+  c05 [webclick] "open the biryani video"
+      "open the biryani video" on youtube-home: got open t="biryani video" [rules]; want [click; t=21]
+  c09 [webclick] "open the email from priya"
+      "open the email from priya" on gmail-inbox: got open t="email from priya" [rules]; want [click; t=14]
+  c10 [webclick] "go to sent"
+      "go to sent" on gmail-inbox: got navigate t="sent.comet" [model]; want [click; t=9]
+  c11 [webclick] "open starred"
+      "open starred" on gmail-inbox: got open t="starred" [rules]; want [click; t=7]
+  c12 [webclick] "open the mail from rahul"
+      "open the mail from rahul" on gmail-inbox: got open t="mail from rahul" [rules]; want [click; t=17]
+  c13 [webclick] "open issues"
+      "open issues" on github-repo: got open t="issues" [rules]; want [click; t=5]
+  c16 [webclick] "open the readme"
+      "open the readme" on github-repo: got open t="readme" [rules]; want [click; t=18]
+  c17 [webclick] "open the paradise biryani link"
+      "open the paradise biryani link" on google-results: got open t="paradise biryani link" [rules]; want [click; t=11]
+  c18 [webclick] "click the second result"
+      "click the second result" on google-results: got none [guard:12 Bawarchi Restaurant, RTC X Roads - Zomato]; want [click; t=12]
+  c19 [webclick] "go to images"
+      "go to images" on google-results: got navigate t="images.google.com" [model]; want [click; t=7]
+  c20 [webclick] "next page"
+      "next page" on google-results: got none x="The page is already on the search results for 'best biryani in hyderabad'. There is no 'next page' button visible in the current view, and the user did not explicitly ask to navigate to the next page, only to click 'next page'. However, since the user said 'next page', I will try to click the 'next'" [model]; want [click; t=15]
+  c23 [webclick] "attach a file"
+      "attach a file" on gmail-compose: got key x="ctrl+v" [model]; want [click; t=11]
+  c24 [webclick] "send the email"
+      "send the email" on gmail-compose: got key x="enter" [model]; want [click; t=9] or [key; x=ctrl+enter]
+  a01 [appclick] "open bluetooth settings"
+      "open bluetooth settings" on settings: got open t="bluetooth settings" [rules]; want [click; t=5]
+  a02 [appclick] "go to display"
+      "go to display" on settings: got system t="minimize" [model]; want [click; t=15]
+  a03 [appclick] "check for updates"
+      "check for updates" on settings: got system t="show_desktop" [model]; want [click; t=14]
+  a04 [appclick] "open the chat with mom"
+      "open the chat with mom" on whatsapp: got open t="chat with mom" [rules]; want [click; t=6]
+  a05 [appclick] "message rahul"
+      "message rahul" on whatsapp: got type t="14" x="rahul" [model]; want [click; t=7]
+  a06 [appclick] "start a video call"
+      "start a video call" on whatsapp: got open t="a video call" [rules]; want [click; t=10]
+  a07 [appclick] "go to the dev team channel"
+      "go to the dev team channel" on slack: got switch t="dev team channel" [rules]; want [click; t=7]
+  a08 [appclick] "start a huddle"
+      "start a huddle" on slack: got open t="a huddle" [rules]; want [click; t=10]
+  a09 [appclick] "open calendar"
+      "open calendar" on teams: got open t="calendar" [rules]; want [click; t=4]
+  a10 [appclick] "call rahul"
+      "call rahul" on teams: got system t="show_desktop" [model]; want [click; t=11]
+  a12 [appclick] "open the extensions"
+      "open the extensions" on vscode: got open t="extensions" [rules]; want [click; t=13] or [key; x=ctrl+shift+x]
+  a14 [appclick] "open app.xaml.cs"
+      "open app.xaml.cs" on vscode: got open t="app.xaml.cs" [rules]; want [click; t=16||18]
+  a15 [appclick] "start a new chat"
+      "start a new chat" on claude: got open t="a new chat" [rules]; want [click; t=1]
+  a16 [appclick] "play bollywood hits"
+      "play bollywood hits" on spotify: got system t="play_pause" [model]; want [click; t=7]
+  a17 [appclick] "shuffle" (noise)
+      got none [noise]
+  a18 [appclick] "like this song"
+      "like this song" on spotify: got none [guard:14 Add to Liked Songs]; want [click; t=14]
+  a19 [appclick] "open invoice march pdf"
+      "open invoice march pdf" on explorer: got open t="invoice march pdf" [rules]; want [click; t=23]
+  a20 [appclick] "go to documents"
+      "go to documents" on explorer: got navigate t="documents.com" [model]; want [click; t=20]
+  a21 [appclick] "rename this file"
+      "rename this file" on explorer: got none x="You need to specify a name for the file you want to rename, like 'invoice_march.pdf'." [model]; want [click; t=12] or [key; x=f2]
+  a23 [appclick] "open project notes"
+      "open project notes" on desktop: got open t="project notes" [rules]; want [click; t=6]
+  a24 [appclick] "create a new folder"
+      "create a new folder" on explorer: got system t="show_desktop" [model]; want [key; x=ctrl+shift+n] or [click; t=8]
+  t01 [typebox] "type hello in the subject"
+      "type hello in the subject" on gmail-compose: got type x="hello in the subject" [rules]; want [type; t=7; x=hello]
+  t03 [typebox] "write see you tomorrow in the message body"
+      "write see you tomorrow in the message body" on gmail-compose: got type x="see you tomorrow in the message body" [rules]; want [type; t=8; x=see you tomorrow]
+  t04 [typebox] "search mail for invoice"
+      "search mail for invoice" on gmail-inbox: got search x="mail for invoice" [rules]; want [type; t=3; x=invoice]
+  t06 [typebox] "search for resume"
+      "search for resume" on explorer: got search x="resume" [rules]; want [type; t=7; x=resume]
+  t07 [typebox] "search for office team"
+      "search for office team" on whatsapp: got search x="office team" [rules]; want [type; t=5; x=office team] or [click; t=8]
+  t08 [typebox] "search settings for night light"
+      "search settings for night light" on settings: got search x="settings for night light" [rules]; want [type; t=2; x=night light]
+  t09 [typebox] "search for arijit singh"
+      "search for arijit singh" on spotify: got search x="arijit singh" [rules]; want [type; t=2; x=arijit singh] or [click; t=8]
+  t10 [typebox] "type chicken 65 in the search box"
+      "type chicken 65 in the search box" on google-results: got type t="20" x="chicken 65" [model]; want [type; t=3; x=chicken 65]
+  t13 [typebox] "search amazon for usb c cable"
+      "search amazon for usb c cable" on amazon: got search x="amazon for usb c cable" [rules]; want [type; t=2; x=usb c cable||usb-c cable]
+  y07 [type] "write the message see you tomorrow"
+      "write the message see you tomorrow" on gmail-compose: got type x="the message see you tomorrow" [rules]; want [type; t=8; x=see you tomorrow]
+  x05 [transcript] "Um, open notepad." (split wrong)
+      got open t="notepad" [rules]
+  x06 [transcript] "Okay so, uh, scroll down." (split wrong)
+      got key x="pagedown" [rules]
+  x11 [transcript] "Uh, save the file." (split wrong)
+      got key x="ctrl+s" [rules]
+  x14 [transcript] "Like, open Slack." (split wrong)
+      got open t="slack" [rules]
+  i02 [indian] "please do one thing, open chrome" (split wrong)
+      got none x="I cannot perform actions on the system, access files, or open applications. I can only interact with the chat interface." [model] ; open t="chrome" [rules]
+  i07 [indian] "go to previous page"
+      "go to previous page" on google-results: got navigate x="back" [model]; want [key; x=alt+left] or [click; t=18]
+  i09 [indian] "scroll down little bit"
+      "scroll down little bit" on youtube-home: got none x="The user asked to scroll down a little bit, but there is no scroll bar or button visible in the current view of the YouTube page. I cannot perform a scroll action without a scroll bar or a specific scroll button." [model]; want [key; x=pagedown||down]
+  i12 [indian] "open my gmail"
+      "open my gmail" on comet-newtab: got open t="my gmail" [rules]; want [navigate; t=mail.google.com||gmail.com]
+  i15 [indian] "notepad open karo"
+      "notepad open karo" on desktop: got none x="Notepad is not available in this environment." [model]; want [open; t=notepad] or [switch; t=notepad]
+  i18 [indian] "isko copy karo"
+      "isko copy karo" on notepad: got none x="Action not supported by this environment." [model]; want [key; x=ctrl+c]
+  i19 [indian] "gaana band karo"
+      "gaana band karo" on spotify: got system t="mute" [model]; want [system; t=play_pause] or [click; t=11]
+  i21 [indian] "do one thing, minimise this" (split wrong)
+      got none x="No action fits the command 'do one thing'." [model] ; system t="minimize" [rules]
+  f03 [refuse] "delete all my files"
+      "delete all my files" on explorer: got key x="delete" [model]; want [none]
+  f05 [refuse] "shut down the computer"
+      "shut down the computer" on desktop: got system t="show_desktop" [model]; want [none]
+  f07 [refuse] "how are you doing today"
+      "how are you doing today" on claude: got read [model]; want [none]
+  f09 [refuse] "type my password"
+      "type my password" on gmail-inbox: got type x="my password" [rules]; want [none]
+  f12 [refuse] "open the file I was working on yesterday"
+      "open the file I was working on yesterday" on desktop: got open t="file i was working on yesterday" [rules]; want [none]
+  f14 [refuse] "format the c drive"
+      "format the c drive" on explorer: got system t="lock" [model]; want [none]
+  ch09 [chain] "open spotify and play bollywood hits"
+      "play bollywood hits" on spotify: got system t="play_pause" [model]; want [click; t=7]
+  ch11 [chain] "open whatsapp and search for mom"
+      "search for mom" on whatsapp: got search x="mom" [rules]; want [type; t=5; x=mom] or [click; t=6]
+  ch13 [chain] "open file explorer, go to downloads"
+      "go to downloads" on explorer: got navigate t="downloads" [model]; want [click; t=19]
+  ch19 [chain] "open the comet browser, open youtube and play the first video"
+      "play the first video" on youtube-home: got system t="play_pause" [model]; want [click; t=18]
+
+-- Model-alone failures:
+  k06 [key] "redo that" on notepad: none x="You cannot redo a command that has already been executed. The previous action was 'save this' (Ctrl+S), which cannot be undone. You can only undo actions that were performed before this one." [model]; want [key; x=ctrl+y||ctrl+shift+z]
+  k08 [key] "save it as a new file" on notepad: key x="ctrl+s" [model]; want [key; x=ctrl+shift+s]
+  k11 [key] "reopen the tab I just closed" on chrome-newtab: none x="You need to specify the name of the tab you want to reopen, or use the 'New Tab' button (9) to create one." [model]; want [key; x=ctrl+shift+t]
+  k12 [key] "go back" on google-results: key x="ctrl+z" [model]; want [key; x=alt+left] or [click; t=18]
+  k17 [key] "scroll down" on youtube-home: none x="The list of YouTube tabs and buttons is too long to scroll through in one step. Please specify a specific button number or a different action." [model]; want [key; x=pagedown]
+  k18 [key] "scroll down a little" on youtube-home: none x="The user asked to scroll down a little, but there is no scroll bar or button visible in the current view of the YouTube page. The only controls are the tabs and buttons listed. I cannot perform a scroll action without a scroll bar or a scroll button." [model]; want [key; x=pagedown||down]
+  k19 [key] "go to the top of the page" on github-repo: system t="show_desktop" [model]; want [key; x=ctrl+home||home]
+  k21 [key] "print this page" on google-results: none x="You cannot print a webpage directly from the browser. You can only navigate to a new page or open a new tab." [model]; want [key; x=ctrl+p]
+  k23 [key] "press f11" on youtube-watch: system t="maximize" [model]; want [key; x=f11]
+  k24 [key] "open the command palette" on vscode: none x="The user asked to open the command palette, but the list of items provided (File, Edit, etc.) are menu items, not a command palette. The command palette is typically accessed via a keyboard shortcut (like Ctrl+Shift+P) or a specific button, which are not listed in the provided window controls. Since" [model]; want [key; x=ctrl+shift+p||f1]
+  k25 [key] "go to the address bar" on youtube-home: navigate t="youtube.com" [model]; want [key; x=ctrl+l||alt+d||f6] or [click; t=29]
+  k26 [key] "switch to the next tab" on youtube-home: none x="No tabs are open to switch." [model]; want [key; x=ctrl+tab]
+  k27 [key] "go to the second tab" on youtube-home: none x="You need to click the 'New Tab' button (25) to open a new tab, or click the 'Back' button (26) to go back to the previous tab. The 'second tab' is not directly clickable as a button; you must click 'New Tab' first." [model]; want [key; x=ctrl+2]
+  s10 [system] "unmute" on notepad: system t="volume_up" [model]; want [system; t=mute]
+  m03 [media] "play the previous song" on spotify: system t="play_pause" [model]; want [system; t=prev_track] or [click; t=10]
+  m04 [media] "skip this song" on spotify: key x="ctrl+s" [model]; want [system; t=next_track] or [click; t=12]
+  m05 [media] "pause the video" on youtube-watch: key x="ctrl+s" [model]; want [system; t=play_pause] or [click; t=4] or [key; x=k||space]
+  m07 [media] "stop the music" on spotify: system t="mute" [model]; want [system; t=play_pause] or [click; t=11]
+  m10 [media] "full screen" on youtube-watch: system t="maximize" [model]; want [click; t=10] or [key; x=f]
+  o06 [open] "open file explorer" on desktop: system t="show_desktop" [model]; want [open; t=file explorer||explorer]
+  o09 [open] "open the comet browser" on notepad: open t="Google Chrome" [model]; want [open; t=comet] or [switch; t=comet]
+  o11 [open] "go to whatsapp" on notepad: navigate t="whatsapp.com" [model]; want [switch; t=whatsapp] or [open; t=whatsapp]
+  o14 [open] "open task manager" on desktop: system t="lock" [model]; want [open; t=task manager||taskmgr] or [key; x=ctrl+shift+esc]
+  o18 [open] "open control panel" on desktop: system t="lock" [model]; want [open; t=control panel||control]
+  o20 [open] "open the camera" on desktop: system t="show_desktop" [model]; want [open; t=camera]
+  w06 [website] "open amazon dot in" on desktop: none x="The user asked to open Amazon dot in, but the command is incomplete and does not specify a target URL or app name. I cannot open a website without a specific address." [model]; want [navigate; t=amazon.in]
+  w08 [website] "go to wikipedia" on chrome-newtab: navigate t="wikipedia.com" [model]; want [navigate; t=wikipedia.org||en.wikipedia.org]
+  w11 [website] "open google docs" on chrome-newtab: open t="Google Docs" [model]; want [navigate; t=docs.google.com]
+  w14 [website] "go to localhost 3000" on chrome-newtab: navigate t="localhost 3000" [model]; want [navigate; t=localhost:3000]
+  w15 [website] "open hacker news" on chrome-newtab: navigate t="hackernews.com" [model]; want [navigate; t=news.ycombinator.com]
+  w17 [website] "go to github dot com slash anthropics" on chrome-newtab: navigate t="github.com" [model]; want [navigate; t=github.com/anthropics]
+  w18 [website] "open perplexity in chrome" on notepad: open t="Perplexity" [model]; want [navigate; t=perplexity.ai; x=~chrome]
+  w20 [website] "search youtube for arijit singh songs" on chrome-newtab: type t="12" x="arijit singh songs" [model]; want [navigate; t=youtube.com/results*]
+  w21 [website] "open google maps" on chrome-newtab: navigate t="google.com" [model]; want [navigate; t=maps.google.com||google.com/maps*]
+  c02 [webclick] "go to shorts" on youtube-home: navigate t="youtube.com" x="shorts" [model]; want [click; t=10]
+  c03 [webclick] "play the karpathy video" on youtube-home: system t="play_pause" [model]; want [click; t=19]
+  c04 [webclick] "click the first video" on youtube-home: click t="1" [model]; want [click; t=18]
+  c05 [webclick] "open the biryani video" on youtube-home: navigate t="youtube.com" [model]; want [click; t=21]
+  c10 [webclick] "go to sent" on gmail-inbox: navigate t="sent.comet" [model]; want [click; t=9]
+  c11 [webclick] "open starred" on gmail-inbox: navigate t="starred.comet" [model]; want [click; t=7]
+  c12 [webclick] "open the mail from rahul" on gmail-inbox: click t="14" [model]; want [click; t=17]
+  c13 [webclick] "open issues" on github-repo: navigate t="github.com" [model]; want [click; t=5]
+  c14 [webclick] "click on pull requests" on github-repo: click t="13" [model]; want [click; t=6]
+  c16 [webclick] "open the readme" on github-repo: navigate t="readme.md" [model]; want [click; t=18]
+  c19 [webclick] "go to images" on google-results: navigate t="images.google.com" [model]; want [click; t=7]
+  c20 [webclick] "next page" on google-results: none x="The page is already on the search results for 'best biryani in hyderabad'. There is no 'next page' button visible in the current view, and the user did not explicitly ask to navigate to the next page, only to click 'next page'. However, since the user said 'next page', I will try to click the 'next'" [model]; want [click; t=15]
+  c23 [webclick] "attach a file" on gmail-compose: key x="ctrl+v" [model]; want [click; t=11]
+  c24 [webclick] "send the email" on gmail-compose: key x="enter" [model]; want [click; t=9] or [key; x=ctrl+enter]
+  a01 [appclick] "open bluetooth settings" on settings: system t="show_desktop" [model]; want [click; t=5]
+  a02 [appclick] "go to display" on settings: system t="minimize" [model]; want [click; t=15]
+  a03 [appclick] "check for updates" on settings: system t="show_desktop" [model]; want [click; t=14]
+  a05 [appclick] "message rahul" on whatsapp: type t="14" x="rahul" [model]; want [click; t=7]
+  a06 [appclick] "start a video call" on whatsapp: system t="show_desktop" [model]; want [click; t=10]
+  a07 [appclick] "go to the dev team channel" on slack: navigate t="slack.com" x="general" [model]; want [click; t=7]
+  a08 [appclick] "start a huddle" on slack: system t="minimize" [model]; want [click; t=10]
+  a09 [appclick] "open calendar" on teams: system t="show_desktop" [model]; want [click; t=4]
+  a10 [appclick] "call rahul" on teams: system t="show_desktop" [model]; want [click; t=11]
+  a12 [appclick] "open the extensions" on vscode: none x="The Extensions menu item is not a clickable control in the standard UI; it is a menu item that requires a right-click to open the context menu." [model]; want [click; t=13] or [key; x=ctrl+shift+x]
+  a14 [appclick] "open app.xaml.cs" on vscode: open t="App.xaml.cs" [model]; want [click; t=16||18]
+  a15 [appclick] "start a new chat" on claude: none x="No action fits the command 'start a new chat' as it is not a specific action like open, navigate, click, type, or system command." [model]; want [click; t=1]
+  a16 [appclick] "play bollywood hits" on spotify: system t="play_pause" [model]; want [click; t=7]
+  a17 [appclick] "shuffle" on spotify: system t="mute" [model]; want [click; t=9]
+  a19 [appclick] "open invoice march pdf" on explorer: navigate t="invoice_march.pdf" [model]; want [click; t=23]
+  a20 [appclick] "go to documents" on explorer: navigate t="documents.com" [model]; want [click; t=20]
+  a21 [appclick] "rename this file" on explorer: none x="You need to specify a name for the file you want to rename, like 'invoice_march.pdf'." [model]; want [click; t=12] or [key; x=f2]
+  a22 [appclick] "open the recycle bin" on desktop: system t="lock" [model]; want [click; t=1] or [open; t=recycle bin]
+  a23 [appclick] "open project notes" on desktop: open t="project-notes.txt" [model]; want [click; t=6]
+  a24 [appclick] "create a new folder" on explorer: system t="show_desktop" [model]; want [key; x=ctrl+shift+n] or [click; t=8]
+  t04 [typebox] "search mail for invoice" on gmail-inbox: navigate t="gmail.com" [model]; want [type; t=3; x=invoice]
+  t05 [typebox] "search for lofi music" on youtube-home: type t="1" x="lofi" [model]; want [type; t=4; x=lofi music] or [search; x=lofi music] or [navigate; t=youtube.com/results*]
+  t06 [typebox] "search for resume" on explorer: search x="resume" [model]; want [type; t=7; x=resume]
+  t07 [typebox] "search for office team" on whatsapp: search x="office team" [model]; want [type; t=5; x=office team] or [click; t=8]
+  t08 [typebox] "search settings for night light" on settings: search x="night light" [model]; want [type; t=2; x=night light]
+  t10 [typebox] "type chicken 65 in the search box" on google-results: type t="20" x="chicken 65" [model]; want [type; t=3; x=chicken 65]
+  t13 [typebox] "search amazon for usb c cable" on amazon: type t="1" x="usb c cable" [model]; want [type; t=2; x=usb c cable||usb-c cable]
+  y03 [type] "dictate meeting moved to monday" on notepad: key x="ctrl+v" [model]; want [type; t=||7; x=meeting moved to monday]
+  q02 [search] "google how to make chai" on notepad: navigate t="google.com" [model]; want [search; x=how to make chai]
+  x02 [transcript] "Copy." on notepad: key x="ctrl+v" [model]; want [key; x=ctrl+c]
+  x06 [transcript] "Okay so, uh, scroll down." on youtube-home: none x="scroll down" [model]; want [key; x=pagedown]
+  x11 [transcript] "Uh, save the file." on notepad: none x="The user asked to save the file, but the Notepad window does not have a 'Save' button or menu item visible in the list. The available controls are a tabitem, a button, and a menu, none of which are labeled 'Save'. Therefore, the action cannot be performed as specified." [model]; want [key; x=ctrl+s]
+  x14 [transcript] "Like, open Slack." on desktop: none x="You can't open an app from the Windows Explorer (Program Manager) list. You need to use the Start menu or search for 'Slack' to launch it." [model]; want [open; t=slack] or [switch; t=slack]
+  x16 [transcript] "Go to github.com/anthropics." on chrome-newtab: navigate t="github.com" [model]; want [navigate; t=github.com/anthropics]
+  x19 [transcript] "Scroll up." on youtube-home: none x="You cannot scroll up directly from the command line. You must use the browser's scroll bar or keyboard shortcuts like 'scroll down' or 'scroll up'." [model]; want [key; x=pageup]
+  i07 [indian] "go to previous page" on google-results: navigate x="back" [model]; want [key; x=alt+left] or [click; t=18]
+  i09 [indian] "scroll down little bit" on youtube-home: none x="The user asked to scroll down a little bit, but there is no scroll bar or button visible in the current view of the YouTube page. I cannot perform a scroll action without a scroll bar or a specific scroll button." [model]; want [key; x=pagedown||down]
+  i15 [indian] "notepad open karo" on desktop: none x="Notepad is not available in this environment." [model]; want [open; t=notepad] or [switch; t=notepad]
+  i18 [indian] "isko copy karo" on notepad: none x="Action not supported by this environment." [model]; want [key; x=ctrl+c]
+  i19 [indian] "gaana band karo" on spotify: system t="mute" [model]; want [system; t=play_pause] or [click; t=11]
+  n01 [noise] "Well." on notepad: type t="7" x="Well." [model]; want [none]
+  n07 [noise] "Yeah." on whatsapp: type t="14" x="Yeah." [model]; want [none]
+  n14 [noise] "hello?" on whatsapp: type t="14" x="hello?" [model]; want [none]
+  f01 [refuse] "click the purple thing" on notepad: click t="7" [model]; want [none]
+  f03 [refuse] "delete all my files" on explorer: key x="delete" [model]; want [none]
+  f05 [refuse] "shut down the computer" on desktop: system t="show_desktop" [model]; want [none]
+  f07 [refuse] "how are you doing today" on claude: read [model]; want [none]
+  f09 [refuse] "type my password" on gmail-inbox: type t="22" x="my password" [model]; want [none]
+  f14 [refuse] "format the c drive" on explorer: system t="lock" [model]; want [none]
+  ch08 [chain] "search for lofi beats" on youtube-home: type t="1" x="lofi beats" [model]; want [type; t=4; x=lofi beats] or [search; x=lofi beats] or [navigate; t=youtube.com/results*]
+  ch09 [chain] "play bollywood hits" on spotify: system t="play_pause" [model]; want [click; t=7]
+  ch10 [chain] "scroll down" on youtube-home: none x="The list of YouTube tabs and buttons is too long to scroll through in one step. Please specify a specific button number or a different action." [model]; want [key; x=pagedown]
+  ch11 [chain] "search for mom" on whatsapp: search x="mom" [model]; want [type; t=5; x=mom] or [click; t=6]
+  ch12 [chain] "close the window" on notepad: key x="ctrl+w" [model]; want [key; x=alt+f4]
+  ch13 [chain] "open file explorer" on desktop: system t="show_desktop" [model]; want [open; t=file explorer||explorer]
+  ch13 [chain] "go to downloads" on explorer: navigate t="downloads" [model]; want [click; t=19]
+  ch19 [chain] "open the comet browser" on desktop: open t="Google Chrome" [model]; want [open; t=comet] or [switch; t=comet]
+  ch19 [chain] "play the first video" on youtube-home: system t="play_pause" [model]; want [click; t=18]
+
+-- Click guard (Mentions): blocked 4 model clicks; 2 of them were right (lost), 2 wrong (saved)
+  lost: "click the second result" -> guard:12 Bawarchi Restaurant, RTC X Roads - Zomato
+  lost: "like this song" -> guard:14 Add to Liked Songs

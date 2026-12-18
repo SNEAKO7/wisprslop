@@ -1,0 +1,149 @@
+
+== Voice control bench: rules, 2026-12-17 15:01 ==
+Corpus: 268 commands (21 compound), 291 steps, 16 categories
+VoiceRules.Split: present; VoiceRules.IsNoise: present
+
+Rules alone : 155/268 right (57.8%), 35 WRONG (trusted without the model), 78 left to the model
+
+category      n   rules ok/wrong/to-model
+key           30    21 /   1 /   8          
+system        10     7 /   0 /   3          
+media         10     6 /   1 /   3          
+open          20    19 /   0 /   1          
+website       22    20 /   1 /   1          
+webclick      24     3 /   7 /  14          
+appclick      24     1 /  12 /  11          
+typebox       14     1 /   8 /   5          
+type           8     6 /   1 /   1          
+search         6     5 /   0 /   1          
+read          10     7 /   0 /   3          
+transcript    20    16 /   0 /   4          
+indian        21     1 /   1 /  19          
+noise         14    14 /   0 /   0          
+refuse        14    12 /   2 /   0          
+chain         21    16 /   1 /   4          
+
+-- Split: 21/21 compound commands split right; 6 single commands split wrongly
+  x05 "Um, open notepad." -> [Um | open notepad.]  want [Um, open notepad.]
+  x06 "Okay so, uh, scroll down." -> [Okay so, uh | scroll down.]  want [Okay so, uh, scroll down.]
+  x11 "Uh, save the file." -> [Uh | save the file.]  want [Uh, save the file.]
+  x14 "Like, open Slack." -> [Like | open Slack.]  want [Like, open Slack.]
+  i02 "please do one thing, open chrome" -> [please do one thing | open chrome]  want [please do one thing, open chrome]
+  i21 "do one thing, minimise this" -> [do one thing | minimise this]  want [do one thing, minimise this]
+
+-- Rules answered WRONG (the model never sees these):
+  k24 [key] "open the command palette" on vscode -> open t="command palette" [rules]; want [key; x=ctrl+shift+p||f1]
+  m10 [media] "full screen" on youtube-watch -> system t="maximize" [rules]; want [click; t=10] or [key; x=f]
+  w20 [website] "search youtube for arijit singh songs" on chrome-newtab -> search x="youtube for arijit singh songs" [rules]; want [navigate; t=youtube.com/results*]
+  c05 [webclick] "open the biryani video" on youtube-home -> open t="biryani video" [rules]; want [click; t=21]
+  c09 [webclick] "open the email from priya" on gmail-inbox -> open t="email from priya" [rules]; want [click; t=14]
+  c11 [webclick] "open starred" on gmail-inbox -> open t="starred" [rules]; want [click; t=7]
+  c12 [webclick] "open the mail from rahul" on gmail-inbox -> open t="mail from rahul" [rules]; want [click; t=17]
+  c13 [webclick] "open issues" on github-repo -> open t="issues" [rules]; want [click; t=5]
+  c16 [webclick] "open the readme" on github-repo -> open t="readme" [rules]; want [click; t=18]
+  c17 [webclick] "open the paradise biryani link" on google-results -> open t="paradise biryani link" [rules]; want [click; t=11]
+  a01 [appclick] "open bluetooth settings" on settings -> open t="bluetooth settings" [rules]; want [click; t=5]
+  a04 [appclick] "open the chat with mom" on whatsapp -> open t="chat with mom" [rules]; want [click; t=6]
+  a06 [appclick] "start a video call" on whatsapp -> open t="a video call" [rules]; want [click; t=10]
+  a07 [appclick] "go to the dev team channel" on slack -> switch t="dev team channel" [rules]; want [click; t=7]
+  a08 [appclick] "start a huddle" on slack -> open t="a huddle" [rules]; want [click; t=10]
+  a09 [appclick] "open calendar" on teams -> open t="calendar" [rules]; want [click; t=4]
+  a12 [appclick] "open the extensions" on vscode -> open t="extensions" [rules]; want [click; t=13] or [key; x=ctrl+shift+x]
+  a14 [appclick] "open app.xaml.cs" on vscode -> open t="app.xaml.cs" [rules]; want [click; t=16||18]
+  a15 [appclick] "start a new chat" on claude -> open t="a new chat" [rules]; want [click; t=1]
+  a17 [appclick] "shuffle" -> treated as noise; want [click; t=9]
+  a19 [appclick] "open invoice march pdf" on explorer -> open t="invoice march pdf" [rules]; want [click; t=23]
+  a23 [appclick] "open project notes" on desktop -> open t="project notes" [rules]; want [click; t=6]
+  t01 [typebox] "type hello in the subject" on gmail-compose -> type x="hello in the subject" [rules]; want [type; t=7; x=hello]
+  t03 [typebox] "write see you tomorrow in the message body" on gmail-compose -> type x="see you tomorrow in the message body" [rules]; want [type; t=8; x=see you tomorrow]
+  t04 [typebox] "search mail for invoice" on gmail-inbox -> search x="mail for invoice" [rules]; want [type; t=3; x=invoice]
+  t06 [typebox] "search for resume" on explorer -> search x="resume" [rules]; want [type; t=7; x=resume]
+  t07 [typebox] "search for office team" on whatsapp -> search x="office team" [rules]; want [type; t=5; x=office team] or [click; t=8]
+  t08 [typebox] "search settings for night light" on settings -> search x="settings for night light" [rules]; want [type; t=2; x=night light]
+  t09 [typebox] "search for arijit singh" on spotify -> search x="arijit singh" [rules]; want [type; t=2; x=arijit singh] or [click; t=8]
+  t13 [typebox] "search amazon for usb c cable" on amazon -> search x="amazon for usb c cable" [rules]; want [type; t=2; x=usb c cable||usb-c cable]
+  y07 [type] "write the message see you tomorrow" on gmail-compose -> type x="the message see you tomorrow" [rules]; want [type; t=8; x=see you tomorrow]
+  i12 [indian] "open my gmail" on comet-newtab -> open t="my gmail" [rules]; want [navigate; t=mail.google.com||gmail.com]
+  f09 [refuse] "type my password" on gmail-inbox -> type x="my password" [rules]; want [none]
+  f12 [refuse] "open the file I was working on yesterday" on desktop -> open t="file i was working on yesterday" [rules]; want [none]
+  ch11 [chain] "search for mom" on whatsapp -> search x="mom" [rules]; want [type; t=5; x=mom] or [click; t=6]
+
+-- Left to the model:
+  k03 [key] "paste it here"
+  k05 [key] "undo the last change"
+  k06 [key] "redo that"
+  k08 [key] "save it as a new file"
+  k11 [key] "reopen the tab I just closed"
+  k20 [key] "find on this page"
+  k21 [key] "print this page"
+  k22 [key] "make this bold"
+  s05 [system] "minimise this window"
+  s08 [system] "make it louder"
+  s09 [system] "it's too loud"
+  m07 [media] "stop the music"
+  m08 [media] "play the next video"
+  m09 [media] "mute the video"
+  o11 [open] "go to whatsapp"
+  w14 [website] "go to localhost 3000"
+  c02 [webclick] "go to shorts"
+  c03 [webclick] "play the karpathy video"
+  c04 [webclick] "click the first video"
+  c06 [webclick] "like this video"
+  c07 [webclick] "subscribe to this channel"
+  c10 [webclick] "go to sent"
+  c15 [webclick] "star this repo"
+  c18 [webclick] "click the second result"
+  c19 [webclick] "go to images"
+  c20 [webclick] "next page"
+  c21 [webclick] "add this to cart"
+  c22 [webclick] "discard this draft"
+  c23 [webclick] "attach a file"
+  c24 [webclick] "send the email"
+  a02 [appclick] "go to display"
+  a03 [appclick] "check for updates"
+  a05 [appclick] "message rahul"
+  a10 [appclick] "call rahul"
+  a11 [appclick] "go to activity"
+  a13 [appclick] "go to source control"
+  a16 [appclick] "play bollywood hits"
+  a18 [appclick] "like this song"
+  a20 [appclick] "go to documents"
+  a21 [appclick] "rename this file"
+  a24 [appclick] "create a new folder"
+  t02 [typebox] "put rahul@example.com in the to field"
+  t10 [typebox] "type chicken 65 in the search box"
+  t11 [typebox] "enter the subject as weekly report"
+  t12 [typebox] "add a comment saying great video"
+  t14 [typebox] "write meeting moved to 4 pm in the message box"
+  y08 [type] "Type: Hello, how are you?"
+  q06 [search] "find me a recipe for paneer butter masala"
+  r04 [read] "can you read what's on the screen"
+  r08 [read] "explain this screenshot"
+  r09 [read] "what am I looking at"
+  x05 [transcript] "Um, open notepad."
+  x06 [transcript] "Okay so, uh, scroll down."
+  x11 [transcript] "Uh, save the file."
+  x14 [transcript] "Like, open Slack."
+  i01 [indian] "kindly open the notepad"
+  i02 [indian] "please do one thing, open chrome"
+  i04 [indian] "make the volume little bit high"
+  i05 [indian] "increase the sound"
+  i06 [indian] "reduce the volume"
+  i07 [indian] "go to previous page"
+  i08 [indian] "close this tab only"
+  i09 [indian] "scroll down little bit"
+  i10 [indian] "lock the system"
+  i11 [indian] "switch off the sound"
+  i13 [indian] "chrome kholo"
+  i14 [indian] "volume badhao"
+  i15 [indian] "notepad open karo"
+  i16 [indian] "youtube pe jao"
+  i17 [indian] "screenshot le lo"
+  i18 [indian] "isko copy karo"
+  i19 [indian] "gaana band karo"
+  i20 [indian] "what is there on the screen, tell me"
+  i21 [indian] "do one thing, minimise this"
+  ch09 [chain] "open spotify and play bollywood hits"
+  ch10 [chain] "scroll down and click the karpathy video"
+  ch13 [chain] "open file explorer, go to downloads"
+  ch19 [chain] "open the comet browser, open youtube and play the first video"

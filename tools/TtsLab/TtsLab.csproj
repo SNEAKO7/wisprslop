@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A/B lab for the talk-back voice: renders the same texts with different Supertonic settings into samples\. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The app's own text pipeline, compiled in (linked, not copied) so this lab never builds into WisprBack.Core's bin/obj. -->
+    <Compile Include="..\..\src\WisprBack.Core\SpeechText.cs" Link="Core\SpeechText.cs" />
+    <Compile Include="..\..\src\WisprBack.Core\LanguageDetect.cs" Link="Core\LanguageDetect.cs" />
+    <Compile Include="..\..\src\WisprBack.Core\NumberWords.cs" Link="Core\NumberWords.cs" />
+  </ItemGroup>
+</Project>

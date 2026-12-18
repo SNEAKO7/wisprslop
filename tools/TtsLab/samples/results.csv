@@ -1,0 +1,6 @@
+text,sample,voice,speed,steps,mode,pause_ms,seed,words,chunks,first_audio_ms,synth_ms,audio_s,rtf,stall_ms,heard_s,wpm,f0_median_hz,f0_sd_st,f0_p10_p90_st,voiced_pct,pauses_n,pause_mean_ms,pause_max_ms,edge_lead_ms,edge_trail_ms
+t1-summary,01-current,4,1.05,10,Current,0,7,49,2,2679,4721,19.32,0.244,0,19.32,152,164,2.54,6.35,78,7,354,830,365,515
+t1-summary,01b-current-seed2,4,1.05,10,Current,0,2,49,2,2811,4982,19.32,0.258,0,19.32,152,163,2.85,7.26,78,9,330,910,420,535
+t1-summary,01c-current-seed3,4,1.05,10,Current,0,3,49,2,2586,4678,19.32,0.242,0,19.32,152,163,2.61,6.70,78,7,386,790,390,550
+t1-summary,02-steps5,4,1.05,5,Current,0,7,49,2,1454,2571,19.32,0.133,0,19.32,152,162,2.53,6.52,78,7,351,820,345,505
+t1-summary,03-steps16,4,1.05,16,Current,0,7,49,2,4284,7613,19.32,0.394,0,19.32,152,165,2.63,6.44,78,7,351,830,375,525
