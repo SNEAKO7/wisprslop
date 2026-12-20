@@ -1,0 +1,116 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Text;
+
+namespace WisprSlop.Core;
+
+/// <summary>
+/// The text selected in the box you are typing in, read through Windows' accessibility interface (UI Automation, what
+/// screen readers use). Nothing is pressed and the clipboard is not touched, so checking costs nothing when there is
+/// no selection. Only editable boxes count, never a password box, and never a selection on a page you can't type into.
+/// </summary>
+public static class SelectedText
+{
+    /// <summary>Shortest selection that is rewritten; a word or two selected is more likely a dictation fix.</summary>
+    private const int MinChars = 12;
+    private const int MinWords = 3;
+    private const int MaxChars = 6000;
+
+    /// <param name="Text">The selected text.</param>
+    /// <param name="Bounds">Where it is on screen (device pixels), clipped to the box's visible part.</param>
+    /// <param name="Window">The window in front when it was read.</param>
+    public sealed record Selection(string Text, Rect Bounds, IntPtr Window);
+
+    /// <summary>The selection in the focused text box, or null. Call off the UI thread; it never throws.</summary>
+    public static Selection? Read()
+    {
+        try
+        {
+            if (FocusedText() is not { } found) return null;
+            var (box, pattern) = found;
+            var text = new System.Text.StringBuilder();
+            var bounds = Rect.Empty;
+            foreach (var range in pattern.GetSelection())
+            {
+                if (text.Length > 0) text.Append('\n');
+                text.Append(range.GetText(MaxChars + 1));
+                foreach (var r in range.GetBoundingRectangles())
+                    if (!r.IsEmpty && r.Width > 0 && r.Height > 0) bounds.Union(r);
+            }
+
+            var s = text.ToString().Trim();
+            if (s.Length < MinChars || s.Length > MaxChars) return null;
+            if (s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length < MinWords) return null;
+
+            // Lines scrolled out of view have no rectangle; the part on screen is what the glass covers.
+            var visible = box.Current.BoundingRectangle;
+            if (bounds.IsEmpty) bounds = visible;
+            else if (!visible.IsEmpty)
+            {
+                var clipped = Rect.Intersect(bounds, visible);
+                bounds = clipped.IsEmpty ? visible : clipped;
+            }
+            if (bounds.IsEmpty || bounds.Width < 4 || bounds.Height < 4) return null;
+            return new Selection(s, bounds, Native.GetForegroundWindow());
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"Couldn't read the selection: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>True when the same text is still selected in the same window, so pasting replaces exactly it.</summary>
+    public static bool StillSelected(Selection before)
+    {
+        if (Native.GetForegroundWindow() != before.Window) return false;
+        try
+        {
+            if (FocusedText() is not { } found) return false;
+            var now = string.Join('\n', found.Pattern.GetSelection().Select(r => r.GetText(MaxChars + 1)));
+            return Squash(now) == Squash(before.Text);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The focused editable box (or the nearest of its parents) that can report a selection.</summary>
+    private static (AutomationElement Box, TextPattern Pattern)? FocusedText()
+    {
+        var el = AutomationElement.FocusedElement;
+        if (el is null || el.Current.ProcessId == Environment.ProcessId || el.Current.IsPassword) return null;
+
+        // In browsers the focus can sit on a paragraph inside the editable area; the area itself has the pattern.
+        var walker = TreeWalker.ControlViewWalker;
+        for (var hop = 0; el is not null && hop < 4; hop++, el = walker.GetParent(el))
+        {
+            if (!el.TryGetCurrentPattern(TextPattern.Pattern, out var p)) continue;
+            var pattern = (TextPattern)p;
+            if (pattern.SupportedTextSelection != SupportedTextSelection.None && Editable(el)) return (el, pattern);
+        }
+        return null;
+    }
+
+    /// <summary>A box you can type into: an editable value, or an edit/document surface that takes the keyboard.</summary>
+    private static bool Editable(AutomationElement el)
+    {
+        if (el.TryGetCurrentPattern(ValuePattern.Pattern, out var v)) return !((ValuePattern)v).Current.IsReadOnly;
+        var type = el.Current.ControlType;
+        if (type != ControlType.Edit && type != ControlType.Document) return false;
+        if (!el.Current.IsKeyboardFocusable) return false;
+        // A whole web page is a read-only Document; its editable boxes are Edit controls (or Documents with a value).
+        return type == ControlType.Edit || !IsWebPage(el);
+    }
+
+    private static bool IsWebPage(AutomationElement el)
+    {
+        var cls = el.Current.ClassName ?? "";
+        return cls.StartsWith("Chrome_RenderWidgetHost", StringComparison.Ordinal)
+               || el.Current.FrameworkId is "Chrome" && el.Current.ControlType == ControlType.Document;
+    }
+
+    private static string Squash(string s) =>
+        string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+}

@@ -93,7 +93,7 @@ public sealed partial class SpokenRewriter
             messages.Add(new JsonObject { ["role"] = "user", ["content"] = "Request:\n" + input });
             var body = new JsonObject
             {
-                ["messages"] = messages, ["temperature"] = 0, ["top_k"] = 1, ["max_tokens"] = 300, ["cache_prompt"] = true,
+                ["messages"] = messages, ["temperature"] = 0, ["top_k"] = 1, ["max_tokens"] = Math.Clamp(input.Length / 3, 300, 900), // long selected text needs room ["cache_prompt"] = true,
             };
             using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             using var resp = await Http.PostAsync($"http://127.0.0.1:{_port}/v1/chat/completions", content, cts.Token).ConfigureAwait(false);

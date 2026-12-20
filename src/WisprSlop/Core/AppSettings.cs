@@ -53,6 +53,12 @@ public sealed class AppSettings
     /// <summary>Milliseconds to keep dictated text on the clipboard before restoring the old contents.</summary>
     public int ClipboardRestoreDelayMs { get; set; } = 3000;
 
+    /// <summary>
+    /// Select text you typed and press the dictation shortcut: the local model rewrites it as a clear prompt, under the
+    /// glass. Off: the shortcut always starts dictation.
+    /// </summary>
+    public bool RewriteSelection { get; set; } = true;
+
     public static string Dir { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WisprSlop");
 

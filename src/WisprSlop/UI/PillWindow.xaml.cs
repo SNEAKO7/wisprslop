@@ -234,6 +234,29 @@ public partial class PillWindow : Window
         }
     }
 
+    /// <summary>The centre of the pill on screen, in device pixels: where the rewrite's glass drop leaves from.</summary>
+    public Point CentreOnScreen() =>
+        Pill.ActualWidth > 0
+            ? Pill.PointToScreen(new Point(Pill.ActualWidth / 2, Pill.ActualHeight / 2))
+            : PointToScreen(new Point(ActualWidth / 2, ActualHeight - 18));
+
+    /// <summary>
+    /// Hides the pill at once while its glass is away covering text (the rewrite). <see cref="ShowIdle"/> or
+    /// <see cref="ShowMessage"/> brings it back.
+    /// </summary>
+    public void Vanish()
+    {
+        _messageTimer.Stop();
+        _state = State.Processing; // no hover hint while it is away
+        _talking = false;
+        SetLive(false);
+        SetButtons(false);
+        Pill.BeginAnimation(OpacityProperty, null);
+        Pill.Opacity = 0;
+        _glassVisible = false;
+        RefreshGlass();
+    }
+
     /// <summary>Grows the pill into the talking card: voice bars plus live captions.</summary>
     public void ShowTalking()
     {

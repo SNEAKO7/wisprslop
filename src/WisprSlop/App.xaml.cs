@@ -23,6 +23,7 @@ public partial class App : Application
     private HotkeyHook? _rewriteHook; // Ctrl + Win: dictate a prompt, type the Slop translator's version of it
     private HotkeyHook? _commandHook; // Ctrl + Shift + Space: voice control
     private TalkBackEngine? _talk;
+    private VenomOverlay? _venom;      // the glass that covers selected text while it is rewritten
     private readonly CancellationTokenSource _shutdown = new();
 
     private bool _ready;
@@ -158,7 +159,8 @@ public partial class App : Application
         switch (action)
         {
             case HotkeyAction.StartPushToTalk:
-                BeginRecording(handsFree: false, kind);
+                // Dictation starts at once, so no word is lost; if text turns out to be selected, it becomes a rewrite.
+                if (BeginRecording(handsFree: false, kind) && kind == Session.Dictate) _ = RewriteIfSelectedAsync();
                 break;
             case HotkeyAction.EnterHandsFree:
                 if (_audio.IsRecording) _pill!.ShowRecording(handsFree: true);
@@ -339,6 +341,83 @@ public partial class App : Application
         {
             _modelBusy = false;
         }
+    }
+
+    /// <summary>
+    /// The dictation shortcut pressed with typed text selected: rewrite that text instead of dictating. The check reads
+    /// the selection through UI Automation (no keys pressed, clipboard untouched) while the microphone already runs,
+    /// so dictation is never delayed; a selection found within 400 ms drops the recording and starts the rewrite.
+    /// </summary>
+    private async Task RewriteIfSelectedAsync()
+    {
+        if (!_settings.RewriteSelection || _talk is not { RewriterAvailable: true }) return;
+        SelectedText.Selection? selection;
+        try { selection = await Task.Run(SelectedText.Read).WaitAsync(TimeSpan.FromMilliseconds(400)); }
+        catch (TimeoutException) { return; } // a hung app: keep dictating
+        if (selection is null || !_audio.IsRecording || _session != Session.Dictate) return;
+
+        _audio.Stop(); // nothing was said yet; this press is a rewrite
+        ResetHooks();  // letting go of the keys must not finish a dictation
+        await RewriteSelectionAsync(selection);
+    }
+
+    /// <summary>
+    /// Covers the selected text with the glass, has the local model rewrite it as a senior developer's prompt, pastes
+    /// the prompt over the selection behind the glass, and pulls the glass back. Never presses Enter. On failure or
+    /// after 10 s the text stays as it was; if the selection changed meanwhile, the prompt goes to the clipboard.
+    /// Ctrl+Z in the app brings the original back (the paste is one step).
+    /// </summary>
+    private async Task RewriteSelectionAsync(SelectedText.Selection selection)
+    {
+        _processing = true;
+        _modelBusy = true; // the model has the GPU; dictation isn't running
+        var home = _pill!.CentreOnScreen();
+        string note;
+        var error = false;
+        try
+        {
+            _talk!.WarmModel();
+            _pill.Vanish();
+            _venom ??= new VenomOverlay();
+            var sw = Stopwatch.StartNew();
+            var rewrite = _talk.RewriteTypedAsync(selection.Text, TimeSpan.FromSeconds(10));
+            await _venom.CoverAsync(home, selection.Bounds);
+            var result = await rewrite;
+            Log.Info($"Selection rewrite: {selection.Text.Length} chars -> {(result is null ? "none" : result.Value.Prompt.Length + " chars")} in {sw.ElapsedMilliseconds} ms");
+
+            if (result is not { } r)
+            {
+                note = "Couldn't rewrite that · your text is unchanged";
+                error = true;
+            }
+            else if (!await Task.Run(() => SelectedText.StillSelected(selection)))
+            {
+                Clipboard.SetText(r.Prompt);
+                note = "Your selection changed · the new prompt is copied, paste it with Ctrl+V";
+            }
+            else
+            {
+                _lastText = r.Prompt;
+                await TextInjector.InsertAsync(r.Prompt, _settings);
+                await Task.Delay(350); // let the app draw the new text, so it shows through the glass before it lifts
+                note = r.BetterWords.Length > 0 ? r.BetterWords : "Rewritten · Ctrl+Z brings your text back";
+            }
+            await _venom.UncoverAsync(home);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Selection rewrite failed", ex);
+            note = "Couldn't rewrite that · your text is unchanged";
+            error = true;
+            if (_venom is not null) await _venom.UncoverAsync(home);
+        }
+        finally
+        {
+            _modelBusy = false;
+            _processing = false;
+        }
+        _pill.ShowIdle();
+        _pill.ShowMessage(note, isError: error, ms: error ? 3500 : 6000);
     }
 
     /// <summary>
@@ -523,6 +602,7 @@ public partial class App : Application
         TypingTarget.Stop();
         _audio.Dispose();
         _talk?.Dispose();
+        _venom?.Close();
         _tray?.Dispose();
         _transcriber.Dispose();
         _singleInstance?.ReleaseMutex();

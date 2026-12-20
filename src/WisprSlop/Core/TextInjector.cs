@@ -26,7 +26,7 @@ public static class TextInjector
 
         if (settings.InsertMode == InsertMode.Type)
         {
-            Native.SendUnicode(text);
+            Native.SendUnicode(OneLine(text));
             return;
         }
 
@@ -35,7 +35,7 @@ public static class TextInjector
         if (!TrySetText(text))
         {
             // Clipboard locked by another process: typing still gets the words in.
-            Native.SendUnicode(text);
+            Native.SendUnicode(OneLine(text));
             return;
         }
 
@@ -47,6 +47,13 @@ public static class TextInjector
         var gen = ++_generation;
         _ = RestoreLaterAsync(gen, ourSeq, Math.Max(300, settings.ClipboardRestoreDelayMs));
     }
+
+    /// <summary>
+    /// Typing a newline presses Enter, which sends the message in chat apps. Typed text never has one; only a paste
+    /// keeps line breaks.
+    /// </summary>
+    private static string OneLine(string text) =>
+        text.Replace("\r", "").Replace("\n\n", " ").Replace('\n', ' ');
 
     /// <summary>
     /// Wispr Flow leaves the text on the clipboard for ~3 s so Ctrl+V can repeat it, then puts

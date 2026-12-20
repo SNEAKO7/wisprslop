@@ -175,6 +175,45 @@ public sealed class TalkBack : IDisposable
         return (prompt, better.Length > 0 ? "Better words: " + better : "");
     }
 
+    /// <summary>
+    /// Text you typed and selected, rewritten by the local model as a senior developer's prompt, for pasting over the
+    /// selection: the asks (numbered on their own lines when there are several), then how to check it worked. Null when
+    /// the model is missing, not done within <paramref name="limit"/>, or its answer fails a check.
+    /// </summary>
+    public async Task<(string Prompt, string BetterWords)?> RewriteTypedAsync(string text, TimeSpan limit)
+    {
+        if (_rewriter is not { } rw) return null;
+        if (await rw.TranslatePromptAsync(text, limit).ConfigureAwait(false) is not { } lines) return null;
+
+        string Field(string label) =>
+            lines.Split('\n').FirstOrDefault(l => l.StartsWith(label, StringComparison.Ordinal))?[label.Length..].Trim() ?? "";
+        var prompt = NumberedLines(Field("Translated:"));
+        if (prompt.Length == 0) return null;
+        if (Field("Done when:") is { Length: > 0 } done) prompt += "\n\nDone when: " + done;
+        var better = Field("Better words:");
+        return (prompt, better.Length > 0 ? "Better words: " + better : "");
+    }
+
+    /// <summary>"1. a 2. b 3. c" on one line becomes one ask per line; anything else is left as it is.</summary>
+    internal static string NumberedLines(string asks)
+    {
+        asks = asks.Trim();
+        if (!asks.StartsWith("1. ", StringComparison.Ordinal)) return asks;
+        var sb = new System.Text.StringBuilder();
+        var from = 0;
+        for (var n = 2; ; n++)
+        {
+            var at = asks.IndexOf($" {n}. ", from + 3, StringComparison.Ordinal);
+            if (at < 0) break;
+            sb.Append(asks[from..at].TrimEnd()).Append('\n');
+            from = at + 1;
+        }
+        return sb.Append(asks[from..].Trim()).ToString();
+    }
+
+    /// <summary>The local model is installed, so a rewrite can run.</summary>
+    public bool RewriterAvailable => _rewriter?.Available == true;
+
     private string Handle(JsonObject msg)
     {
         var cmd = Str(msg, "cmd");
