@@ -55,10 +55,15 @@ public partial class App
                 _modelBusy = false;
             }
             if (act is null) return Show(label + "Couldn't work out the next step");
-            if (act.Action == "done") return Show(label + (act.Text.Length > 0 ? act.Text : "Done"), 3500);
+            if (act.Action == "done") return Show(label + Goals.DoneLine(act.Text), 3500);
             if (act.Action == "none") return Show(label + (act.Text.Length > 0 ? $"I got stuck: {act.Text}" : "I got stuck here"), 3500);
 
+            // A click next to the right control, or typing into the wrong box: steer it by the goal's own words.
+            var steered = WisprBack.Core.GoalCheck.Steer(goal, done, screen.Controls.Select(c => (c.Role, c.Name)).ToList(),
+                new WisprBack.Core.VoiceIntent(act.Action, act.Target, act.Text));
+            act = new VoiceAction(steered.Action, steered.Target, steered.Text);
             var said = Goals.Describe(act, screen);
+            if (done.Contains(said)) return Show(label + Goals.DoneLine(""), 3500); // already did that: nothing left
             if (said == last) return Show(label + "I was going in circles, so I stopped", 3500);
             last = said;
             Log.Info($"Goal “{goal}” step {done.Count + 1} in {screen.App}: {act}");
@@ -84,6 +89,17 @@ public partial class App
 /// <summary>Steps in words, for the model's "done so far" list and the stuck check.</summary>
 internal static class Goals
 {
+    /// <summary>The pill's line when a goal is done. Goal mode never sends, buys or deletes, so a model line claiming
+    /// it did ("Message sent") would be untrue: then it says what is waiting for the user instead.</summary>
+    public static string DoneLine(string said)
+    {
+        if (said.Length == 0) return "Done";
+        return System.Text.RegularExpressions.Regex.IsMatch(said, @"\b(sent|send|bought|paid|deleted|posted|ordered|submitted|published)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            ? "Ready · check it, then send it yourself"
+            : said;
+    }
+
     public static string Describe(VoiceAction a, UiScreen s)
     {
         string Name(string target) =>

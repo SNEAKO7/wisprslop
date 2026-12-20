@@ -219,7 +219,11 @@ public static partial class VoiceRules
         if (Search().Match(s) is { Success: true } q && !s.Contains(" box") && !s.Contains(" field"))
             return new("search", "", q.Groups[1].Value);
 
-        if (OpenApp().Match(s) is { Success: true } o) return new("open", o.Groups[1].Value, "");
+        // "start a video call", "open a new chat": an action in the app in front, not an app called that.
+        if (OpenApp().Match(s) is { Success: true } o
+            && (!o.Groups[1].Value.StartsWith("a ", StringComparison.Ordinal) && !o.Groups[1].Value.StartsWith("an ", StringComparison.Ordinal)
+                || o.Groups[1].Value.EndsWith("browser", StringComparison.Ordinal)))
+            return new("open", o.Groups[1].Value, "");
         if (SwitchTo().Match(s) is { Success: true } w) return new("switch", w.Groups[1].Value, "");
 
         if (ClickName().Match(s) is { Success: true } c)

@@ -182,7 +182,11 @@ public static partial class Desktop
     public static string? Risk(VoiceAction a, UiScreen s)
     {
         if (a.Action == "click" && Find(a, s) is { } c && RiskyName().IsMatch(c.Name)) return $"Click “{c.Name}”?";
-        if (a.Action == "key" && RiskyKeys().IsMatch(a.Text.Replace(" ", "").ToLowerInvariant())) return $"Press {a.Text}?";
+        var keys = a.Text.Replace(" ", "").ToLowerInvariant();
+        if (a.Action == "key" && RiskyKeys().IsMatch(keys)) return $"Press {a.Text}?";
+        // Delete in a file window removes the selected files (in a text box it only removes letters, which undo brings back).
+        if (a.Action == "key" && keys is "del" or "delete" && s.App.Equals("explorer", StringComparison.OrdinalIgnoreCase))
+            return "Delete the selected files?";
         return null;
     }
 

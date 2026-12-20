@@ -176,3 +176,59 @@ public class GoalCheckTests
     public void KnowsWhenThereIsMoreToDo(string said, string action, string target, string text, bool more) =>
         Assert.Equal(more, GoalCheck.LeavesWork(said, new VoiceIntent(action, target, text)));
 }
+
+public class GoalSteerTests
+{
+    private static string Steer(string goal, string[] done, (string, string)[] controls, string action, string target, string text = "")
+    {
+        var r = GoalCheck.Steer(goal, done, controls, new VoiceIntent(action, target, text));
+        return $"{r.Action}|{r.Target}|{r.Text}";
+    }
+
+    private static readonly (string, string)[] Slack =
+    [
+        ("button", "Home"), ("button", "DMs"), ("button", "Activity"), ("button", "Search Acme"), ("treeitem", "general"), ("treeitem", "random"),
+        ("treeitem", "dev-team"), ("treeitem", "Priya Sharma"), ("treeitem", "Rahul Verma"), ("button", "Huddle"), ("edit", "Message #general"),
+    ];
+
+    private static readonly (string, string)[] Settings =
+    [
+        ("button", "Back"), ("edit", "Find a setting"), ("listitem", "Home"), ("listitem", "System"), ("listitem", "Bluetooth & devices"),
+        ("listitem", "Network & internet"), ("listitem", "Personalization"), ("listitem", "Apps"), ("button", "Display"),
+    ];
+
+    [Fact]
+    public void SelectsWhoToMessageBeforeTyping() =>
+        Assert.Equal("click|9|", Steer("open slack and message rahul good morning", ["open Slack"], Slack, "type", "11", "good morning"));
+
+    [Fact]
+    public void KeepsAChoiceThatFitsTheGoal() =>
+        Assert.Equal("type|11|hello team", Steer("open slack and say hello team in general", ["open Slack"], Slack, "type", "11", "hello team"));
+
+    [Fact]
+    public void KnowsWhereDarkModeIs() =>
+        Assert.Equal("click|7|", Steer("open settings and turn on dark mode", ["open Settings"], Settings, "click", "9"));
+
+    [Fact]
+    public void TypesAtTheCursorNotIntoAButton() =>
+        Assert.Equal("type||milk, eggs, bread", Steer("write a shopping list in notepad: milk, eggs, bread", ["open Notepad"],
+            [("tabitem", "Untitled"), ("button", "Add New Tab"), ("document", "Text editor")], "type", "2", "milk, eggs, bread"));
+
+    [Fact]
+    public void LeavesOtherActionsAlone() =>
+        Assert.Equal("key||ctrl+s", Steer("save it", [], Slack, "key", "", "ctrl+s"));
+}
+
+public class OpenAppWordsTests
+{
+    [Fact]
+    public void AVideoCallIsNotAnApp() => Assert.Null(VoiceRules.Match("start a video call", []));
+
+    [Fact]
+    public void ABrowserStillOpens() => Assert.Equal("open", VoiceRules.Match("open a browser", [])?.Action);
+
+    [Fact]
+    public void FileNamesTypedAreOpenedFromTheList() =>
+        Assert.Equal("click|1|", GoalCheck.Steer("open vs code and open app.xaml.cs", ["open Visual Studio Code"],
+            [("treeitem", "App.xaml.cs"), ("edit", "Editor content")], new VoiceIntent("type", "2", "app.xaml.cs")) is var r ? $"{r.Action}|{r.Target}|{r.Text}" : "");
+}

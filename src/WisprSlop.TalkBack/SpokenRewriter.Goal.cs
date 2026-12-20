@@ -19,19 +19,22 @@ public sealed partial class SpokenRewriter
 
         Now you work toward a GOAL in steps. You get the screen, the goal, and the steps already done. Pick the ONE next action.
         done: the goal is reached, or the next step would send, post, buy, pay or delete something the user must check first. text = a few words saying what is ready.
+        To message or call someone, first click their name in the list, then type in the message box. Never type a message into another chat.
         Never repeat a step that is already done. Never click a control the goal does not need. If nothing on screen helps, answer none.
         """;
 
     private static readonly (string Goal, string Done, string Screen, string Answer)[] GoalExamples =
     [
-        ("play bollywood hits on spotify", "1. open Spotify", "Window: Spotify (Spotify)\n1 button \"Home\"\n2 edit \"What do you want to play?\"\n3 listitem \"Liked Songs\"\n4 listitem \"Bollywood Hits\"",
-         """{"action":"click","target":"4","text":""}"""),
-        ("play bollywood hits on spotify", "1. open Spotify\n2. click \"Bollywood Hits\"", "Window: Bollywood Hits (Spotify)\n1 button \"Home\"\n2 button \"Play Bollywood Hits\"\n3 button \"Pause\"",
+        ("play bollywood hits on spotify", "1. open Spotify", "Window: Spotify (Spotify)\n1 button \"Home\"\n2 edit \"What do you want to play?\"\n3 button \"Browse\"\n4 listitem \"Liked Songs\"\n5 listitem \"Daily Mix 1\"\n6 listitem \"Bollywood Hits\"\n7 button \"Next\"",
+         """{"action":"click","target":"6","text":""}"""),
+        ("play bollywood hits on spotify", "1. open Spotify\n2. click \"Bollywood Hits\"", "Window: Bollywood Hits (Spotify)\n1 button \"Home\"\n2 listitem \"Bollywood Hits\"\n3 button \"Play Bollywood Hits\"\n4 button \"Pause\"",
          """{"action":"done","target":"","text":"Playing Bollywood Hits"}"""),
-        ("write a shopping list in notepad: milk, eggs, bread", "1. open Notepad", "Window: Untitled - Notepad (Notepad)\n1 menuitem \"File\"\n2 document \"Text editor\" (cursor here)",
-         """{"action":"type","target":"2","text":"milk, eggs, bread"}"""),
+        ("write a shopping list in notepad: milk, eggs, bread", "1. open Notepad", "Window: Untitled - Notepad (Notepad)\n1 tabitem \"Untitled\"\n2 button \"Add New Tab\"\n3 menuitem \"File\"\n4 menuitem \"Edit\"\n5 document \"Text editor\" (cursor here)",
+         """{"action":"type","target":"5","text":"milk, eggs, bread"}"""),
+        ("message rahul see you at 5 on whatsapp", "1. open WhatsApp", "Window: WhatsApp (WhatsApp)\n1 button \"Chats\"\n2 edit \"Search or start a new chat\"\n3 listitem \"Mom\"\n4 listitem \"Rahul Verma\"\n5 edit \"Type a message\" (cursor here)\n6 button \"Voice message\"",
+         """{"action":"click","target":"4","text":""}"""),
         ("email priya that I'll be late", "1. open mail.google.com\n2. click \"Compose\"\n3. type \"priya\" in \"To recipients\"\n4. type \"I'll be late\" in \"Message Body\"",
-         "Window: Inbox - Gmail (chrome)\n1 edit \"To recipients\"\n2 edit \"Subject\"\n3 edit \"Message Body\"\n4 button \"Send\"",
+         "Window: Inbox - Gmail (chrome)\n1 combobox \"Search mail\"\n2 button \"Compose\"\n3 edit \"To recipients\"\n4 edit \"Subject\"\n5 edit \"Message Body\"\n6 button \"Send\"",
          """{"action":"done","target":"","text":"Email ready, check it and press Send"}"""),
     ];
 

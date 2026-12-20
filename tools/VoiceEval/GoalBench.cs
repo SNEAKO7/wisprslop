@@ -13,6 +13,14 @@ public static class GoalBench
 {
     private sealed record GoalCase(string Id, string Goal, string[] Done, string Screen, string[] Expect);
 
+    // As Goals.Describe in the app.
+    private static string Describe(Act a, IReadOnlyList<(string Role, string Name)> controls)
+    {
+        string Name(string t) => int.TryParse(t, out var id) && id >= 1 && id <= controls.Count ? controls[id - 1].Name : t;
+        return a.Action == "click" ? $"click \"{Name(a.Target)}\""
+            : a.Target.Length > 0 ? $"type \"{a.Text}\" in \"{Name(a.Target)}\"" : $"type \"{a.Text}\"";
+    }
+
     public static async Task<string> RunAsync(SpokenRewriter model, IReadOnlyDictionary<string, Screen> screens, string dir)
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "goals.json")));
@@ -23,6 +31,7 @@ public static class GoalBench
 
         var sb = new StringBuilder();
         var ok = 0;
+        var modelOk = 0;
         var ms = new List<long>();
         foreach (var c in cases)
         {
@@ -32,13 +41,25 @@ public static class GoalBench
             var raw = await model.ChooseNextAsync(c.Goal, done, screen.Text, TimeSpan.FromSeconds(60));
             ms.Add(sw.ElapsedMilliseconds);
             var act = Act.Parse(raw, "model") ?? Act.None("model-null");
-            var pass = Spec.AnyOk(act, c.Expect);
+            // As App.PursueAsync: steered by the goal's words, and a step already done means the goal is done.
+            var app = act;
+            if (act.Action is "click" or "type")
+            {
+                var controls = screen.Roles.Zip(screen.Names).ToList();
+                var st = WisprBack.Core.GoalCheck.Steer(c.Goal, c.Done, controls, new WisprBack.Core.VoiceIntent(act.Action, act.Target, act.Text));
+                app = new Act(st.Action, st.Target, st.Text, st == new WisprBack.Core.VoiceIntent(act.Action, act.Target, act.Text) ? "model" : "steered");
+                if (c.Done.Contains(Describe(app, controls))) app = new Act("done", "", "", "repeat");
+            }
+            var modelPass = Spec.AnyOk(act, c.Expect);
+            var pass = Spec.AnyOk(app, c.Expect);
+            if (modelPass) modelOk++;
             if (pass) ok++;
-            sb.AppendLine($"{(pass ? "ok  " : "FAIL")} {c.Id} [{c.Screen}] \"{c.Goal}\" after {c.Done.Length} -> {act}   want {string.Join(" | ", c.Expect)}");
+            sb.AppendLine($"{(pass ? "ok  " : "FAIL")} {c.Id} [{c.Screen}] \"{c.Goal}\" after {c.Done.Length} -> {app}{(app == act ? "" : $" (model: {act})")}   want {string.Join(" | ", c.Expect)}");
             Console.Write(pass ? '.' : 'x');
         }
         ms.Sort();
-        sb.Insert(0, $"Goal mode: {ok}/{cases.Count} next steps right ({100.0 * ok / Math.Max(1, cases.Count):0}%), median {ms[ms.Count / 2]} ms, worst {ms[^1]} ms\n\n");
+        sb.Insert(0, $"Goal mode: {ok}/{cases.Count} next steps right as the app runs it ({100.0 * ok / Math.Max(1, cases.Count):0}%), "
+                     + $"model alone {modelOk}/{cases.Count}, median {ms[ms.Count / 2]} ms, worst {ms[^1]} ms\n\n");
         return sb.ToString();
     }
 }
