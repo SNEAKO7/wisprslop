@@ -396,8 +396,8 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Covers the selected text with the glass, has the local model rewrite it as a senior developer's prompt, pastes
-    /// the prompt over the selection behind the glass, and pulls the glass back. Never presses Enter. On failure or
+    /// Covers the selected text with the glass, which swallows it, has the local model rewrite it as a senior developer's
+    /// prompt, pastes the prompt over the selection and lets the glass out over it, then pulls the glass back. Never presses Enter. On failure or
     /// after 10 s the text stays as it was; if the selection changed meanwhile, the prompt goes to the clipboard.
     /// Ctrl+Z in the app brings the original back (the paste is one step).
     /// </summary>
@@ -408,6 +408,7 @@ public partial class App : Application
         var home = _pill!.CentreOnScreen();
         string note;
         var error = false;
+        var covered = selection.Lines; // what the glass gives back: the old text unless the new one took its place
         try
         {
             _talk!.WarmModel();
@@ -416,6 +417,7 @@ public partial class App : Application
             var sw = Stopwatch.StartNew();
             var rewrite = _talk.RewriteTypedAsync(selection.Text, TimeSpan.FromSeconds(10));
             await _venom.CoverAsync(home, selection.Lines);
+            await _venom.AbsorbAsync();
             var result = await rewrite;
             Log.Info($"Selection rewrite: {selection.Text.Length} chars -> {(result is null ? "none" : result.Value.Prompt.Length + " chars")} in {sw.ElapsedMilliseconds} ms");
 
@@ -432,10 +434,15 @@ public partial class App : Application
             else
             {
                 _lastText = r.Prompt;
+                var room = selection.RoomFor(r.Prompt);
+                await _venom.HoldStillAsync(room);
                 await TextInjector.InsertAsync(r.Prompt, _settings);
-                await Task.Delay(350); // let the app draw the new text, so it shows through the glass before it lifts
+                var lines = await Task.Run(() => SelectedText.Locate(r.Prompt)); // waits until the app has drawn it
+                if (lines.Count == 0) Log.Info("Couldn't find the new text on screen; the glass covers where it should be");
+                covered = lines.Count > 0 ? lines : [room];
                 note = r.BetterWords.Length > 0 ? r.BetterWords : "Rewritten · Ctrl+Z brings your text back";
             }
+            await _venom.RegrowAsync(covered);
             await _venom.UncoverAsync(home);
         }
         catch (Exception ex)

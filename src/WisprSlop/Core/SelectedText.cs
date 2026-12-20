@@ -19,7 +19,24 @@ public static class SelectedText
     /// <param name="Text">The selected text.</param>
     /// <param name="Lines">Where it is on screen (device pixels): one box per line, clipped to the box's visible part.</param>
     /// <param name="Window">The window in front when it was read.</param>
-    public sealed record Selection(string Text, IReadOnlyList<Rect> Lines, IntPtr Window);
+    /// <param name="Box">The visible part of the text box.</param>
+    public sealed record Selection(string Text, IReadOnlyList<Rect> Lines, IntPtr Window, Rect Box)
+    {
+        /// <summary>About where <paramref name="text"/> will be once it replaces the selection.</summary>
+        public Rect RoomFor(string text)
+        {
+            var first = Lines[0];
+            var line = Math.Min(first.Height, 60);
+            var width = Math.Max(Box.Width, first.Width);
+            var letter = Math.Clamp(Lines.Sum(l => l.Width) / Math.Max(1, Text.Length), 4, 30);
+            var rows = text.Split('\n').Sum(l => Math.Max(1, (int)Math.Ceiling(l.Length * letter / width))) + 1;
+            var room = new Rect(Box.IsEmpty ? first.X : Box.X, first.Y, width, rows * line * 1.3);
+            // A chat box grows upwards when the text doesn't fit it.
+            var over = room.Height - Box.Height;
+            if (!Box.IsEmpty && over > 0) room = new Rect(room.X, Box.Y - over, room.Width, Box.Height + over);
+            return room;
+        }
+    }
 
     /// <summary>
     /// The selection in the focused text box, or null with the reason in the log. Letting go
@@ -72,7 +89,7 @@ public static class SelectedText
             lines.RemoveAll(r => r.IsEmpty || r.Width < 2 || r.Height < 4);
             if (lines.Count == 0) lines.Add(visible); // the app doesn't say where the text is: look for it in the whole box
             if (lines[0].IsEmpty || lines[0].Height < 4) return null;
-            return new Selection(s, lines, Native.GetForegroundWindow());
+            return new Selection(s, lines, Native.GetForegroundWindow(), visible);
         }
         catch (Exception ex)
         {
@@ -99,6 +116,37 @@ public static class SelectedText
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Where the just pasted <paramref name="text"/> is, one box per line, once the app has drawn it and it has stopped
+    /// moving. Empty when the app doesn't say. Call off the UI thread; it never throws.
+    /// </summary>
+    public static IReadOnlyList<Rect> Locate(string text)
+    {
+        var parts = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        List<Rect> last = [];
+        for (var i = 0; i < 14; i++)
+        {
+            Thread.Sleep(40);
+            try
+            {
+                if (FocusedText() is not { } found) continue;
+                var range = found.Pattern.DocumentRange.FindText(parts[0], false, false);
+                var end = found.Pattern.DocumentRange.FindText(parts[^1], true, false);
+                if (range is null || end is null) continue;
+                range.MoveEndpointByRange(TextPatternRangeEndpoint.End, end, TextPatternRangeEndpoint.End);
+                var visible = found.Box.Current.BoundingRectangle;
+                var lines = range.GetBoundingRectangles().Select(r => Rect.Intersect(r, visible)).Where(r => !r.IsEmpty && r.Width > 2 && r.Height > 4).ToList();
+                if (lines.Count > 0 && lines.SequenceEqual(last)) return lines;
+                last = lines;
+            }
+            catch
+            {
+                // The app is rebuilding its box: look again.
+            }
+        }
+        return last;
     }
 
     /// <summary>The focused editable box (or the nearest of its parents) that can report a selection.</summary>

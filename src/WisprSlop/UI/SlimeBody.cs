@@ -40,7 +40,9 @@ internal sealed class SlimeBody
         foreach (var row in rows)
         {
             bounds.Union(row);
-            var delay = 0.4 * Math.Abs(Centre(row).Y - Origin.Y) / far;
+            // Other lines wait a little, so a slime that has shrunk to a blob is one blob.
+            var away = Math.Abs(Centre(row).Y - Origin.Y);
+            var delay = away < 1 && row.Left <= Origin.X && Origin.X <= row.Right ? 0 : 0.15 + 0.25 * away / far;
             var start = Math.Clamp(Origin.X, row.Left, row.Right);
             // Enough strands to cover the letters, two that weave across them, and at each edge two
             // thinner ones that peel away and come back.
