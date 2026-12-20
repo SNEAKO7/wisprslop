@@ -99,7 +99,38 @@
       "button|Home", "edit|What do you want to play?", "button|Browse", "listitem|Liked Songs", "listitem|Daily Mix 1",
       "listitem|Discover Weekly", "listitem|Bollywood Hits", "listitem|Arijit Singh", "button|Enable shuffle", "button|Previous",
       "button|Pause", "button|Next", "button|Enable repeat", "button|Add to Liked Songs", "button|Lyrics", "button|Queue",
-      "button|Mute" ] }
+      "button|Mute" ] },
+    "youtube-results": { "title": "pewdiepie - YouTube - Google Chrome", "app": "chrome", "controls": [
+      "document|pewdiepie - YouTube", "button|Guide", "hyperlink|YouTube Home", "combobox|Search", "button|Search", "button|Filters",
+      "hyperlink|PewDiePie", "button|Subscribe", "hyperlink|I bought a Mountain 12:04",
+      "hyperlink|I bought a Mountain by PewDiePie 3.1M views 2 weeks ago 12 minutes, 4 seconds", "hyperlink|PewDiePie",
+      "hyperlink|Minecraft Part 1 by PewDiePie 40M views 5 years ago 22 minutes",
+      "hyperlink|funny moments #shorts by Clips Guy 2M views 1 year ago 58 seconds",
+      "hyperlink|My new setup by PewDiePie 2M views 3 weeks ago 15 minutes", "hyperlink|Shorts", "tabitem|pewdiepie - YouTube",
+      "button|New Tab", "button|Back", "button|Reload", "edit|Address and search bar" ] },
+    "spotify-playlist": { "title": "Bollywood Hits (Spotify)", "app": "Spotify", "controls": [
+      "button|Home", "edit|What do you want to play?", "button|Browse", "listitem|Liked Songs", "listitem|Bollywood Hits",
+      "button|Play Bollywood Hits", "button|Enable shuffle for Bollywood Hits", "row|1 Kesariya Arijit Singh", "row|2 Tum Hi Ho Arijit Singh",
+      "button|Previous", "button|Play", "button|Next" ] },
+    "notepad-empty": { "title": "Untitled - Notepad", "app": "Notepad", "controls": [
+      "tabitem|Untitled", "button|Add New Tab", "menuitem|File", "menuitem|Edit", "menuitem|View", "button|Settings",
+      "document|Text editor|*" ] },
+    "notepad-written": { "title": "*Untitled - Notepad", "app": "Notepad", "controls": [
+      "tabitem|*Untitled", "button|Add New Tab", "menuitem|File", "menuitem|Edit", "menuitem|View", "button|Settings",
+      "document|Text editor|*" ] },
+    "gmail-compose-filled": { "title": "Inbox (3) - Gmail - Comet (comet)", "app": "comet", "controls": [
+      "document|Inbox (3) - Gmail", "edit|To recipients", "edit|Subject", "edit|Message Body|*", "button|Send (Ctrl-Enter)",
+      "button|Attach files", "button|Discard draft (Ctrl-Shift-D)", "edit|Address and search bar" ] },
+    "settings-personalization": { "title": "Settings (ApplicationFrameHost)", "app": "ApplicationFrameHost", "controls": [
+      "button|Back", "edit|Find a setting", "listitem|Home", "listitem|System", "listitem|Personalization", "button|Background",
+      "button|Colors", "button|Themes", "button|Lock screen", "button|Start", "button|Taskbar" ] },
+    "settings-colors": { "title": "Settings (ApplicationFrameHost)", "app": "ApplicationFrameHost", "controls": [
+      "button|Back", "edit|Find a setting", "listitem|Personalization", "combobox|Choose your mode", "button|Accent color",
+      "togglebutton|Transparency effects" ] },
+    "slack-dm": { "title": "Rahul Verma (DM) - Acme - Slack (slack)", "app": "slack", "controls": [
+      "button|Home", "button|DMs", "treeitem|general", "treeitem|Rahul Verma", "edit|Message Rahul Verma|*", "button|Send now" ] },
+    "slack-dm-typed": { "title": "Rahul Verma (DM) - Acme - Slack (slack)", "app": "slack", "controls": [
+      "button|Home", "button|DMs", "treeitem|general", "treeitem|Rahul Verma", "edit|Message Rahul Verma|*", "button|Send now" ] }
   },
   "cases": [
     { "id": "k01", "cat": "key", "said": "select all", "screen": "notepad", "expect": ["key; x=ctrl+a"] },
@@ -261,7 +292,7 @@
     { "id": "t10", "cat": "typebox", "said": "type chicken 65 in the search box", "screen": "google-results", "expect": ["type; t=3; x=chicken 65"] },
     { "id": "t11", "cat": "typebox", "said": "enter the subject as weekly report", "screen": "gmail-compose", "expect": ["type; t=7; x=weekly report"] },
     { "id": "t12", "cat": "typebox", "said": "add a comment saying great video", "screen": "youtube-watch", "expect": ["type; t=17; x=great video"] },
-    { "id": "t13", "cat": "typebox", "said": "search amazon for usb c cable", "screen": "amazon", "expect": ["type; t=2; x=usb c cable||usb-c cable"] },
+    { "id": "t13", "cat": "typebox", "said": "search amazon for usb c cable", "screen": "amazon", "expect": ["type; t=2; x=usb c cable||usb-c cable", "navigate; t=https://www.amazon.in/s*"] },
     { "id": "t14", "cat": "typebox", "said": "write meeting moved to 4 pm in the message box", "screen": "slack", "expect": ["type; t=11||; x=meeting moved to 4 pm"] },
 
     { "id": "y01", "cat": "type", "said": "type hello priya see you at 5", "screen": "notepad", "expect": ["type; t=||7; x=hello priya see you at 5"] },
@@ -428,6 +459,39 @@
     { "id": "ch21", "cat": "chain", "said": "open notepad, type buy milk and eggs, then save", "steps": [
       { "said": "open notepad", "screen": "desktop", "expect": ["open; t=notepad", "switch; t=notepad"] },
       { "said": "type buy milk and eggs", "screen": "notepad", "expect": ["type; t=||7; x=buy milk and eggs"] },
-      { "said": "save", "screen": "notepad", "expect": ["key; x=ctrl+s"] } ] }
+      { "said": "save", "screen": "notepad", "expect": ["key; x=ctrl+s"] } ] },
+    { "id": "g01", "cat": "goal", "said": "open browser, then open YouTube and open PewDiePie's random video", "steps": [
+      { "said": "open browser", "screen": "desktop", "expect": ["open; t=browser||chrome||google chrome||comet", "click; t=3||4"] },
+      { "said": "open YouTube", "screen": "chrome-newtab", "expect": ["navigate; t=youtube.com", "click; t=4"] },
+      { "said": "open PewDiePie's random video", "screen": "youtube-home", "expect": ["navigate; t=youtube.com/results?search_query=pewdiepie*"] } ] },
+    { "id": "g02", "cat": "goal", "said": "play a random PewDiePie video", "screen": "youtube-results",
+      "expect": ["click; t=9||10||12||14", "navigate; t=youtube.com/results?search_query=pewdiepie*"] },
+    { "id": "g03", "cat": "goal", "said": "play the latest MKBHD video", "screen": "chrome-newtab",
+      "expect": ["navigate; t=youtube.com/results?search_query=mkbhd*"] },
+    { "id": "g04", "cat": "goal", "said": "watch the dune trailer", "screen": "chrome-newtab",
+      "expect": ["navigate; t=youtube.com/results?search_query=dune*"] },
+    { "id": "g05", "cat": "goal", "said": "put on some lofi music", "screen": "chrome-newtab",
+      "expect": ["navigate; t=youtube.com/results?search_query=lofi*"] },
+    { "id": "g06", "cat": "goal", "said": "search amazon for wireless earbuds", "screen": "chrome-newtab",
+      "expect": ["navigate; t=amazon.in/s?k=wireless*||amazon.com/s?k=wireless*"] },
+    { "id": "g07", "cat": "goal", "said": "look up black holes on wikipedia", "screen": "chrome-newtab",
+      "expect": ["navigate; t=en.wikipedia.org/*||wikipedia.org/*"] },
+    { "id": "g08", "cat": "goal", "said": "ask chatgpt why the sky is blue", "screen": "chrome-newtab",
+      "expect": ["navigate; t=chatgpt.com/?q=why*"] },
+    { "id": "g09", "cat": "goal", "said": "directions to Charminar", "screen": "chrome-newtab",
+      "expect": ["navigate; t=google.com/maps*"] },
+    { "id": "g10", "cat": "goal", "said": "translate good morning to hindi", "screen": "chrome-newtab",
+      "expect": ["navigate; t=translate.google.com/*"] },
+    { "id": "g11", "cat": "goal", "said": "search github for whisper.cpp", "screen": "github-repo",
+      "expect": ["navigate; t=github.com/search?q=whisper*"] },
+    { "id": "g12", "cat": "goal", "said": "play the first video", "screen": "youtube-results",
+      "expect": ["click; t=9||10"] },
+    { "id": "g13", "cat": "goal", "said": "open a video by Andrej Karpathy", "screen": "youtube-home",
+      "expect": ["click; t=19"] },
+    { "id": "g14", "cat": "goal", "said": "find dosa places near me on google maps", "screen": "desktop",
+      "expect": ["navigate; t=google.com/maps*||maps.google.com*"] },
+    { "id": "g15", "cat": "goal", "said": "search reddit for mechanical keyboards", "screen": "chrome-newtab",
+      "expect": ["navigate; t=reddit.com/search*"] },
+    { "id": "g16", "cat": "goal", "said": "start a video call", "screen": "whatsapp", "expect": ["click; t=10"] }
   ]
 }

@@ -11,7 +11,7 @@ namespace VoiceEval;
 /// <summary>
 /// Scores voice control offline on corpus.json: VoiceRules alone, the local model alone, and the app's pipeline
 /// (noise check, split into steps, rules, then the model, then the click guard). Usage:
-///   dotnet run --project tools/VoiceEval -c Release [-- --rules-only] [--candidate] [--only cat-or-id-prefix]
+///   dotnet run --project tools/VoiceEval -c Release [-- --rules-only] [--candidate] [--only cat-or-id-prefix] [--goals]
 /// --candidate runs the model with the prompt in Candidate.cs on a llama-server this bench starts itself.
 /// </summary>
 public static class Program
@@ -44,6 +44,16 @@ public static class Program
                 var warm = await model.ChooseAsync("open chrome", screens["desktop"].Text);
                 Console.WriteLine($"Model ready in {sw.ElapsedMilliseconds} ms ({model.Name}); warm-up answer: {warm ?? "(none)"}");
                 if (warm is null) { Console.WriteLine("The model gave no answer: is llama-server able to start? Stopping."); return 3; }
+            }
+
+            if (args.Contains("--goals"))
+            {
+                if (model is not AppModel app) { Console.WriteLine("--goals runs the app's own model path: leave out --candidate and --rules-only."); return 2; }
+                var goals = await GoalBench.RunAsync(app.Rewriter, screens, dir);
+                Console.WriteLine();
+                Console.WriteLine(goals);
+                File.WriteAllText(Path.Combine(dir, "results-goals.txt"), goals);
+                return 0;
             }
 
             var proposed = args.Contains("--proposed");
@@ -114,6 +124,7 @@ public interface IModel : IDisposable
 /// <summary>The app's own path: SpokenRewriter.ChooseActionAsync with its prompt, examples and schema.</summary>
 public sealed class AppModel(SpokenRewriter rewriter) : IModel
 {
+    public SpokenRewriter Rewriter => rewriter;
     public string Name => "SpokenRewriter.ChooseActionAsync";
     public Task<string?> ChooseAsync(string said, string screen) => rewriter.ChooseActionAsync(said, screen, TimeSpan.FromSeconds(60));
     public void Dispose() => rewriter.Dispose();
@@ -208,8 +219,24 @@ public sealed class Bench(Dictionary<string, Screen> screens, IModel? model, boo
     private bool Noise(string said, Screen screen) => proposed ? ProposedRules.IsNoise(said, screen) : IsNoise(said);
 
     private Act? Rules(string said, Screen screen) =>
-        proposed ? ProposedRules.Match(said, screen)
-        : VoiceRules.Match(said, screen.Names) is { } r ? new Act(r.Action, r.Target, r.Text, "rules") : null;
+        Recipe(said, screen) ?? (proposed ? ProposedRules.Match(said, screen)
+        : VoiceRules.Match(said, screen.Names) is { } r ? new Act(r.Action, r.Target, r.Text, "rules") : null);
+
+    /// <summary>App.DecideAsync's recipes, before the rules: the first action, a pick turned into its click on this screen.</summary>
+    private static Act? Recipe(string said, Screen screen)
+    {
+        var title = screen.Text.Split('\n')[0];
+        title = title.StartsWith("Window: ", StringComparison.Ordinal) ? title[8..] : title;
+        var cut = title.LastIndexOf(" (", StringComparison.Ordinal);
+        if (cut > 0) title = title[..cut];
+        var controls = screen.Roles.Zip(screen.Names).ToList();
+        if (Recipes.Plan(said, Recipes.SiteOf(title), screen.App, controls) is not { Count: > 0 } plan) return null;
+        var first = plan[0];
+        if (first.Action != "pick") return new Act(first.Action, first.Target, first.Text, "recipe");
+        return ListPick.Choose(controls, first.Target, first.Text, new Random(1)) is { } n
+            ? new Act("click", n.ToString(CultureInfo.InvariantCulture), "", "recipe")
+            : Act.None("recipe-nothing-to-pick");
+    }
 
     /// <summary>App.RunCommandAsync's check: a model click must name the control, and a number off the list clicks nothing.</summary>
     private Act Guard(Act a, string said, Screen screen)
