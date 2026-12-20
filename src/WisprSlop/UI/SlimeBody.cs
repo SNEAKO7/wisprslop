@@ -4,7 +4,7 @@ namespace WisprSlop.UI;
 
 /// <summary>
 /// The shape of the slime over a set of words, as a bundle of pointed strands, like a symbiote pulling itself over skin:
-/// from where the drop lands, strands race along each line of text at their own pace, side by side, and fill in behind
+/// from where it lands, strands race along each line of text at their own pace, side by side, and fill in behind
 /// their tips; thin tendrils whip out of the edge and curl back.
 /// </summary>
 internal sealed class SlimeBody
@@ -143,37 +143,97 @@ internal sealed class SlimeBody
                 at = next;
             }
         }
-        // What has not been poured out yet is still a drop where it landed.
+        // What has not been poured out yet is still a knot where it landed.
         var left = 1 - 2.4 * grow;
-        if (left > 0) Add(goo, Origin, Origin, DropR * _s * Math.Sqrt(left), DropR * _s * Math.Sqrt(left), id + 1);
+        if (left > 0) Knot(goo, Origin, 1.35 * DropR * _s * Math.Sqrt(left), 1.35, 0.85, time, id + 1);
     }
 
-    /// <summary>The drop in flight: the pill's shape gathers into a ball that drags pointed strands behind it, along a thrown arc.</summary>
+    /// <summary>
+    /// The slime with nothing to cover: never a ball but a writhing knot of ropes, with spikes that lash out and pull back,
+    /// each in its own time, and webbing stretched between them.
+    /// </summary>
+    private static void Knot(List<Goo> goo, Point at, double size, double wide, double tall, double time, int id)
+    {
+        Point Polar(double angle, double far) => new(at.X + Math.Cos(angle) * far * size * wide, at.Y + Math.Sin(angle) * far * size * tall);
+
+        // Ropes that cross near the middle, pointed at both ends.
+        for (var k = 0; k < 5; k++, id++)
+        {
+            var a = k * 0.66 + 0.45 * Math.Sin(1.7 * time + 2.1 * k);
+            Point from = Polar(a, 1.05 + 0.25 * Math.Sin(2.3 * time + 1.3 * k)), to = Polar(a + Math.PI + 0.7 * Math.Sin(1.3 * time + 3.7 * k), 0.95 + 0.3 * Math.Sin(2.9 * time + 4.1 * k));
+            var over = Polar(a + Math.PI / 2, 0.75 * Math.Sin(2.1 * time + 1.9 * k));
+            var last = from;
+            for (var i = 1; i <= 8; i++)
+            {
+                double u = i / 8.0, v = 1 - u;
+                var next = new Point(v * v * from.X + 2 * v * u * over.X + u * u * to.X, v * v * from.Y + 2 * v * u * over.Y + u * u * to.Y);
+                Add(goo, last, next, Rope(u - 0.125), Rope(u), id);
+                last = next;
+            }
+        }
+        double Rope(double u) => size * 0.16 * Math.Pow(Math.Max(0, Math.Sin(Math.PI * Math.Clamp(u, 0, 1))), 0.8);
+
+        const int spikes = 11;
+        var tips = new Point[spikes];
+        for (var k = 0; k < spikes; k++, id++)
+        {
+            var a = k * 2 * Math.PI / spikes + 0.35 * Math.Sin(5.3 * k) + 0.22 * Math.Sin(1.9 * time + k);
+            var lash = Math.Max(0, Math.Sin((2.2 + 0.31 * (k * 7 % 5)) * time + 2.6 * k));
+            var reach = 0.95 + 1.35 * lash * lash * (0.55 + 0.45 * Math.Abs(Math.Sin(3.1 * k)));
+            var hook = 0.75 * Math.Sin(2.4 * time + 1.7 * k);
+            var last = Polar(a, 0.25);
+            for (var i = 1; i <= 6; i++)
+            {
+                var u = i / 6.0;
+                var next = Polar(a + hook * u * u, 0.25 + (reach - 0.25) * u);
+                Add(goo, last, next, size * 0.13 * Math.Pow(1 - u + 1 / 6.0, 0.9), size * 0.13 * Math.Pow(1 - u, 0.9), id);
+                if (i == 4) tips[k] = next;
+                last = next;
+            }
+        }
+        // Webbing: threads between neighbouring spikes, sagging towards the knot.
+        for (var k = 0; k < spikes; k += k % 3 == 1 ? 2 : 1, id++)
+        {
+            Point a = tips[k], b = tips[(k + 1) % spikes];
+            var mid = new Point(0.36 * (a.X + b.X) + 0.28 * at.X, 0.36 * (a.Y + b.Y) + 0.28 * at.Y);
+            Add(goo, a, mid, size * 0.05, size * 0.025, id);
+            Add(goo, mid, b, size * 0.025, size * 0.05, id);
+        }
+    }
+
+    /// <summary>The slime in flight: the pill's shape tears into a knot that drags ragged strings behind it, along a thrown arc.</summary>
     /// <param name="outward">From the pill to the text; otherwise back home, where it takes the pill's shape again.</param>
     /// <returns>The pixels it can touch.</returns>
     public static Rect Flight(Point from, Point to, double t, bool outward, double s, List<Goo> goo)
     {
         goo.Clear();
-        var pill = outward ? Math.Max(0, 1 - t / 0.35) : Math.Max(0, (t - 0.65) / 0.35); // 1 = the pill's own shape
+        var pill = outward ? Math.Max(0, 1 - t / 0.2) : Math.Max(0, (t - 0.8) / 0.2); // 1 = the pill's own shape
         var head = At(t);
         var wide = new Vector(35 * s * pill * pill, 0);
-        Add(goo, head - wide, head + wide, DropR * s, DropR * s, 0);
+        if (pill > 0) Add(goo, head - wide, head + wide, DropR * s * Math.Sqrt(pill), DropR * s * Math.Sqrt(pill), 0);
         var bounds = new Rect(head - wide, head + wide);
-        for (var k = 0; k < 5; k++)
+        if (pill < 1) Knot(goo, head, DropR * s * Math.Sqrt(1 - pill), 0.85, 1.25, 7 * t, 100);
+        // The strings: each its own length and swing, some tied to the next by a thread.
+        var ties = new Point[6];
+        for (var k = 0; k < 6; k++)
         {
             var at = head;
-            for (var i = 1; i <= 8; i++)
+            var lag = 0.09 + 0.05 * (k * 5 % 6) / 2.0;
+            var r = 3.2 + 1.1 * (k * 7 % 4);
+            for (var i = 1; i <= 10; i++)
             {
-                var u = i / 8.0;
-                var p = At(Math.Max(0, t - u * (0.10 + 0.045 * k)));
-                var side = (k - 2) * (5.5 + 3 * u) + 3 * u * Math.Sin(9 * u + 14 * t + 2.3 * k);
-                p += new Vector(side * s, 0);
-                Add(goo, at, p, (6 - 5.2 * (u - 0.125)) * s, (6 - 5.2 * u) * s, k + 1);
+                var u = i / 10.0;
+                var p = At(Math.Max(0, t - u * lag));
+                var side = (k - 2.5) * (4.5 + 5 * u) + 7 * u * Math.Sin(7 * u + 11 * t + 2.3 * k);
+                p += new Vector(side * s, 3 * s * u * Math.Sin(5 * u + 1.7 * k));
+                Add(goo, at, p, r * Math.Pow(1.1 - u, 0.8) * s, r * Math.Pow(1 - u, 0.8) * s, k + 1);
                 bounds.Union(p);
                 at = p;
+                if (i == 3 + k % 3) ties[k] = p;
             }
         }
-        bounds.Inflate(40 * s, 40 * s);
+        for (var k = 0; k < 5; k += 1 + k % 2) Add(goo, ties[k], ties[k + 1], 1.3 * s, 0.9 * s, 10 + k);
+        bounds.Inflate(48 * s, 48 * s);
         return bounds;
 
         Point At(double u)

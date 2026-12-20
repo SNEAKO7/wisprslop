@@ -398,8 +398,8 @@ internal sealed class VenomOverlay : IDisposable
         return ms;
     }
 
-    /// <summary>How far the blob reaches out: it squirms and pulses.</summary>
-    private static double BlobGrow(double time) => 0.075 + 0.035 * Math.Sin(6.5 * time) + 0.015 * Math.Sin(11 * time);
+    /// <summary>How far the blob creeps along the line while it waits: it pulses.</summary>
+    private static double BlobGrow(double time) => 0.022 + 0.014 * Math.Sin(6.5 * time);
 
     /// <summary>What the glass shows while it swallows the text: the words drawn together towards the blob, then none.</summary>
     private void Squeeze(Veil veil, double t, Point into, int x, int y, int w, int h)
