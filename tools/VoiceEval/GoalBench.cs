@@ -11,7 +11,7 @@ namespace VoiceEval;
 /// </summary>
 public static class GoalBench
 {
-    private sealed record GoalCase(string Id, string Goal, string[] Done, string Screen, string[] Expect);
+    private sealed record GoalCase(string Id, string Goal, string[] Done, string Screen, string[] Expect, bool Fresh);
 
     // As Goals.Describe in the app.
     private static string Describe(Act a, IReadOnlyList<(string Role, string Name)> controls)
@@ -27,11 +27,13 @@ public static class GoalBench
         var cases = doc.RootElement.GetProperty("cases").EnumerateArray().Select(c => new GoalCase(
             c.GetProperty("id").GetString()!, c.GetProperty("goal").GetString()!,
             c.GetProperty("done").EnumerateArray().Select(x => x.GetString()!).ToArray(), c.GetProperty("screen").GetString()!,
-            c.GetProperty("expect").EnumerateArray().Select(x => x.GetString()!).ToArray())).ToList();
+            c.GetProperty("expect").EnumerateArray().Select(x => x.GetString()!).ToArray(),
+            c.TryGetProperty("fresh", out var f) && f.GetBoolean())).ToList();
 
         var sb = new StringBuilder();
         var ok = 0;
         var modelOk = 0;
+        int fresh = 0, freshOk = 0;
         var ms = new List<long>();
         foreach (var c in cases)
         {
@@ -54,12 +56,13 @@ public static class GoalBench
             var pass = Spec.AnyOk(app, c.Expect);
             if (modelPass) modelOk++;
             if (pass) ok++;
+            if (c.Fresh) { fresh++; if (pass) freshOk++; }
             sb.AppendLine($"{(pass ? "ok  " : "FAIL")} {c.Id} [{c.Screen}] \"{c.Goal}\" after {c.Done.Length} -> {app}{(app == act ? "" : $" (model: {act})")}   want {string.Join(" | ", c.Expect)}");
             Console.Write(pass ? '.' : 'x');
         }
         ms.Sort();
         sb.Insert(0, $"Goal mode: {ok}/{cases.Count} next steps right as the app runs it ({100.0 * ok / Math.Max(1, cases.Count):0}%), "
-                     + $"model alone {modelOk}/{cases.Count}, median {ms[ms.Count / 2]} ms, worst {ms[^1]} ms\n\n");
+                     + $"model alone {modelOk}/{cases.Count}; goals written after tuning (gf*): {freshOk}/{fresh}; median {ms[ms.Count / 2]} ms, worst {ms[^1]} ms\n\n");
         return sb.ToString();
     }
 }

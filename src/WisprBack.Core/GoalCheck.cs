@@ -69,14 +69,19 @@ public static class GoalCheck
             chosen = chosen with { Target = "" }; // "type into the Send button" means where the cursor is
 
         // "Typing" a file or item name the screen lists ("app.xaml.cs" in VS Code's file tree) means opening it.
+        // Exactly, or as the start of one listed name ("invoice" for invoice_march.pdf).
         if (chosen.Action == "type" && Squash(chosen.Text) is { Length: >= 4 } t)
-            for (var i = 0; i < controls.Count; i++)
-                if (Clickable.Contains(controls[i].Role) && !TextBoxes.Contains(controls[i].Role) && Squash(controls[i].Name) == t)
-                    return new VoiceIntent("click", (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), "");
+        {
+            var named = Enumerable.Range(0, controls.Count)
+                .Where(i => Clickable.Contains(controls[i].Role) && !TextBoxes.Contains(controls[i].Role) && controls[i].Role != "tabitem")
+                .Where(i => Squash(controls[i].Name) == t || Squash(controls[i].Name).StartsWith(t, StringComparison.Ordinal)).ToList();
+            if (named.Count == 1) return new VoiceIntent("click", (named[0] + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), "");
+        }
 
         var g = " " + VoiceRules.Normalize(goal) + " ";
         var extra = string.Join(" ", Hints.Where(h => h.Said.Any(w => g.Contains(" " + w + " ", StringComparison.Ordinal) || g.Contains(" " + w, StringComparison.Ordinal))).Select(h => h.Adds));
         var covered = Words(string.Join(" ", done)).ToHashSet();
+        if (covered.Contains("mail")) covered.Add("gmail"); // "open mail.google.com" opened Gmail
         var typed = chosen.Action == "type" ? Words(chosen.Text).ToHashSet() : [];
         var want = Words(goal + " " + extra)
             .Where(w => w.Length >= 3 && !Glue.Contains(w) && !Verbs.Contains(w) && !covered.Contains(w) && !typed.Contains(w)).Distinct().ToList();
@@ -88,15 +93,22 @@ public static class GoalCheck
         if (picked > 0 && Score(picked - 1) > 0) return chosen;
         // Typing into a box: only a name to pick first (a person, a chat) can take its place, never another box.
         var boxOnly = chosen.Action == "type";
-        var best = -1;
-        var bestScore = 0;
+        var scores = new int[controls.Count];
         for (var i = 0; i < controls.Count; i++)
         {
+            // Never the page itself or a browser tab: their titles repeat the goal's words without being a step.
+            if (controls[i].Role is "document" or "tabitem") continue;
             if (!Clickable.Contains(controls[i].Role) && (boxOnly || !TextBoxes.Contains(controls[i].Role))) continue;
             if (boxOnly && TextBoxes.Contains(controls[i].Role)) continue;
-            var sc = Score(i);
-            if (sc > bestScore) (best, bestScore) = (i, sc);
+            scores[i] = Score(i);
         }
+        var top = scores.Length == 0 ? 0 : scores.Max();
+        if (top == 0) return chosen;
+        var tied = Enumerable.Range(0, controls.Count).Where(i => scores[i] == top).ToList();
+        // One clear best; or tied ones that are one thing, where one name holds the others ("… by Andrej Karpathy" and
+        // its channel link "Andrej Karpathy"): the fuller one. Otherwise there is no clearly better choice: trust the model.
+        var best = tied.Count == 1 ? tied[0]
+            : tied.FirstOrDefault(i => tied.All(j => j == i || Squash(controls[i].Name).Contains(Squash(controls[j].Name), StringComparison.Ordinal)), -1);
         if (best < 0) return chosen;
         var id = (best + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (chosen.Action == "type" && TextBoxes.Contains(controls[best].Role)) return chosen with { Target = id };

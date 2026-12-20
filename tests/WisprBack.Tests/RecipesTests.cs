@@ -222,7 +222,7 @@ public class GoalSteerTests
 public class OpenAppWordsTests
 {
     [Fact]
-    public void AVideoCallIsNotAnApp() => Assert.Null(VoiceRules.Match("start a video call", []));
+    public void AVideoCallIsNotAnApp() => Assert.Null(VoiceRules.Match("start a video call", ["Chats"]));
 
     [Fact]
     public void ABrowserStillOpens() => Assert.Equal("open", VoiceRules.Match("open a browser", [])?.Action);
@@ -231,4 +231,28 @@ public class OpenAppWordsTests
     public void FileNamesTypedAreOpenedFromTheList() =>
         Assert.Equal("click|1|", GoalCheck.Steer("open vs code and open app.xaml.cs", ["open Visual Studio Code"],
             [("treeitem", "App.xaml.cs"), ("edit", "Editor content")], new VoiceIntent("type", "2", "app.xaml.cs")) is var r ? $"{r.Action}|{r.Target}|{r.Text}" : "");
+}
+
+public class GoalSteerSafetyTests
+{
+    private static readonly (string, string)[] Amazon =
+    [
+        ("document", "boAt Rockerz 450 Bluetooth Headphones : Amazon.in"), ("combobox", "Search Amazon.in"), ("button", "Go"),
+        ("hyperlink", "Cart"), ("hyperlink", "Visit the boAt Store"), ("button", "Add to Cart"), ("button", "Buy Now"),
+    ];
+
+    [Fact]
+    public void NeverClicksThePageItselfOrGuessesOnATie() =>
+        Assert.Equal("click|6|", GoalCheck.Steer("open amazon and buy the boat headphones", ["open amazon.in"], Amazon,
+            new VoiceIntent("click", "6", "")) is var r ? $"{r.Action}|{r.Target}|{r.Text}" : "");
+
+    [Fact]
+    public void StartAVideoCallClicksIt() =>
+        Assert.Equal("click|2|", VoiceRules.Match("start a video call", ["Chats", "Video call", "Voice call"]) is { } i ? $"{i.Action}|{i.Target}|{i.Text}" : "");
+
+    [Fact]
+    public void TypedNameStartsOneListedFile() =>
+        Assert.Equal("click|2|", GoalCheck.Steer("open file explorer and open the invoice", ["open File Explorer"],
+            [("edit", "Search Downloads"), ("listitem", "invoice_march.pdf"), ("listitem", "setup.exe")],
+            new VoiceIntent("type", "1", "invoice")) is var r ? $"{r.Action}|{r.Target}|{r.Text}" : "");
 }
