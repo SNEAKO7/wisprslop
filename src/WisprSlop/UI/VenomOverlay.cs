@@ -16,12 +16,13 @@ namespace WisprSlop.UI;
 /// A see-through, click-through, always-on-top window that never takes the focus, so the app keeps its selection and its
 /// caret. It is left out of screen capture, so a grab of the screen under it shows the text behind it. Everything is drawn
 /// on its own thread, which hands Windows each picture together with its place and size, so the glass never tears off
-/// its shape. With Windows' "animation effects" off, the slime just fades in and out over the text.
+/// its shape; a second thread keeps copying the screen behind, since Windows makes each copy wait for the display. With Windows' "animation effects" off, the slime just fades in and out over the text.
 /// </summary>
 internal sealed class VenomOverlay : IDisposable
 {
     private const double FlyMs = 220, SpreadMs = 440, AbsorbMs = 400, RegrowMs = 440, SwallowMs = 380, FadeMs = 160;
-    private const int FrameMs = 15;
+    private const int FrameMs = 15; // about one frame
+    private const double MinFrameMs = 11; // 60 to 90 pictures a second, whatever the display does
 
     private enum Phase { Hidden, Fly, Spread, Hold, Absorb, Blob, Regrow, Swallow, FlyBack, FadeIn, FadeOut }
 
@@ -30,7 +31,7 @@ internal sealed class VenomOverlay : IDisposable
     /// <param name="Paper">The colour of the box around it.</param>
     private sealed record Veil(Int32Rect Area, int[] Px, Int32Rect Text, int Paper);
 
-    private readonly Thread _thread;
+    private readonly Thread _thread, _grabber;
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _gate = new();
     private volatile bool _stop;
@@ -44,22 +45,42 @@ internal sealed class VenomOverlay : IDisposable
     private Veil? _veil;
     private IReadOnlyList<Rect> _lines = []; // the old text
     private IntPtr _window;                  // the app it is in
-    private Point _from, _to;
+    private Point _home, _from, _to;
     private double _scale = 1;
+
+    // The newest copy of the screen behind, made by the grabbing thread; under _screenGate.
+    private readonly object _screenGate = new();
+    private readonly AutoResetEvent _grabWake = new(false);
+    private Int32Rect _wanted, _screenArea; // no width: nothing to copy, nothing copied yet
+    private int[] _screen = [];
+
+    // Grabbing thread only.
+    private IntPtr _inDc, _inDib, _inBits;
+    private int _inW, _inH;
+    private int[] _spare = [];
 
     // Drawing thread only.
     private readonly Slime _slime = new();
     private readonly List<Goo> _goo = [];
     private readonly Stopwatch _time = Stopwatch.StartNew(); // runs across phases, so the surface never jumps
-    private IntPtr _hwnd, _outDc, _outDib, _outBits, _inDc, _inDib, _inBits;
+    private IntPtr _hwnd, _outDc, _outDib, _outBits;
     private int _bufW, _bufH;
     private int[] _behind = [], _warp = [];
     private bool _live, _shown, _logged;
+
+    // For the log line after each run: how smooth it was and where the time went.
+    private int _frames;
+    private long _firstAt, _lastAt, _pixels;
+    private string _slowestAt = "";
+    private Phase _lastPhase;
+    private double _slowest, _grabMs, _drawMs, _showMs;
 
     public VenomOverlay()
     {
         _thread = new Thread(Loop) { IsBackground = true, Name = "Rewrite slime" };
         _thread.Start();
+        _grabber = new Thread(GrabLoop) { IsBackground = true, Name = "Rewrite slime's screen" };
+        _grabber.Start();
     }
 
     /// <summary>Windows' "Animation effects" setting; off means a plain fade.</summary>
@@ -76,7 +97,7 @@ internal sealed class VenomOverlay : IDisposable
         lock (_gate)
         {
             (_body, _scale, _from, _to) = (body, scale, fromPx, body.Origin);
-            (_lines, _veil, _window) = (linesPx, null, Native.GetForegroundWindow());
+            (_home, _lines, _veil, _window) = (fromPx, linesPx, null, Native.GetForegroundWindow());
         }
         if (Motion)
         {
@@ -243,23 +264,45 @@ internal sealed class VenomOverlay : IDisposable
             {
                 if (_shown) ShowWindow(_hwnd, 0);
                 _shown = false;
+                lock (_screenGate) _wanted = _screenArea = default;
+                Report();
                 done?.TrySetResult();
                 _wake.WaitOne(500);
                 continue;
             }
             var began = Stopwatch.GetTimestamp();
+            if (_frames++ == 0) _firstAt = began;
+            else if (Stopwatch.GetElapsedTime(_lastAt, began).TotalMilliseconds is var ms && ms > _slowest) (_slowest, _slowestAt) = (ms, $"{_lastPhase} {_frames - 1}");
+            (_lastAt, _lastPhase) = (began, phase);
             try { Frame(phase, t, body, veil, from, to, s); }
             catch (Exception ex)
             {
                 if (!_logged) Log.Error("Drawing the rewrite slime failed", ex);
                 _logged = true;
             }
+            if (_frames == 1)
+            {
+                // Getting the first picture takes a few frames: the drop sets off once it can be seen.
+                lock (_gate) if (_phase == phase) _phaseAt = Stopwatch.GetTimestamp();
+                _firstAt = _lastAt = Stopwatch.GetTimestamp();
+            }
             done?.TrySetResult();
-            var rest = FrameMs - (int)Stopwatch.GetElapsedTime(began).TotalMilliseconds;
-            if (rest > 0) Thread.Sleep(rest);
+            // In step with the display, so every picture stays up equally long.
+            do
+            {
+                if (DwmFlush() != 0) Thread.Sleep(1);
+            } while (Stopwatch.GetElapsedTime(began).TotalMilliseconds < MinFrameMs);
         }
         window.DestroyHandle();
         FreeBuffers();
+    }
+
+    private void Report()
+    {
+        if (_frames > 1)
+            Log.Info($"Rewrite slime: {(_frames - 1) / Stopwatch.GetElapsedTime(_firstAt, _lastAt).TotalSeconds:0} fps, slowest frame {_slowest:0} ms ({_slowestAt}); " +
+                     $"each: grab {_grabMs / _frames:0.0}, draw {_drawMs / _frames:0.0}, show {_showMs / _frames:0.0} ms for {_pixels / _frames / 1000}k pixels");
+        (_frames, _slowest, _grabMs, _drawMs, _showMs, _pixels) = (0, 0, 0, 0, 0, 0);
     }
 
     private void Frame(Phase phase, double t, SlimeBody body, Veil? veil, Point from, Point to, double s)
@@ -316,7 +359,16 @@ internal sealed class VenomOverlay : IDisposable
         if (area.IsEmpty || area.Width < 2 || area.Height < 2) return;
         int x = (int)area.X, y = (int)area.Y, w = (int)area.Width, h = (int)area.Height;
         EnsureBuffers(w, h);
-        if (_live || !_shown) Grab(x, y, w, h);
+        var at = Stopwatch.GetTimestamp();
+        if (_live || !_shown)
+        {
+            // One place for the whole run (the drop's path and the words), so no phase waits for a copy of its own.
+            var room = Rect.Union(Rect.Inflate(new Rect(_home, to), 90 * s, 90 * s), body.Bounds);
+            if (veil is not null) room.Union(Rect.Inflate(new Rect(veil.Area.X, veil.Area.Y, veil.Area.Width, veil.Area.Height), 60 * s, 60 * s));
+            room.Union(area);
+            Behind(x, y, w, h, Bounds([room]));
+        }
+        _grabMs += Lap(ref at);
         if (hide > 0 && phase is Phase.Absorb or Phase.Blob) Squeeze(veil!, phase == Phase.Blob ? 1 : t, to, x, y, w, h);
         unsafe
         {
@@ -324,14 +376,26 @@ internal sealed class VenomOverlay : IDisposable
             if (hide > 0) Lay(veil!, hide, (int*)_outBits, x, y, w, h);
         }
 
+        _drawMs += Lap(ref at);
+        _pixels += w * h;
+
         var pos = new Pt { X = x, Y = y };
         var size = new Pt { X = w, Y = h };
         var zero = new Pt();
         var blend = 0x01FF0000; // per-pixel alpha, otherwise opaque
         UpdateLayeredWindow(_hwnd, IntPtr.Zero, ref pos, ref size, _outDc, ref zero, 0, ref blend, 2);
+        _showMs += Lap(ref at);
         if (_shown) return;
         _shown = true;
         SetWindowPos(_hwnd, -1, 0, 0, 0, 0, 0x0053); // topmost and shown; not activated, moved or sized
+    }
+
+    private static double Lap(ref long at)
+    {
+        var now = Stopwatch.GetTimestamp();
+        var ms = Stopwatch.GetElapsedTime(at, now).TotalMilliseconds;
+        at = now;
+        return ms;
     }
 
     /// <summary>How far the blob reaches out: it squirms and pulses.</summary>
@@ -378,14 +442,61 @@ internal sealed class VenomOverlay : IDisposable
         });
     }
 
-    private void Grab(int x, int y, int w, int h)
+    /// <summary>Fills <see cref="_behind"/> from the newest screen copy; waits only when there is none of this place yet.</summary>
+    private void Behind(int x, int y, int w, int h, Int32Rect room)
     {
-        var screen = GetDC(IntPtr.Zero);
-        var ok = BitBlt(_inDc, 0, 0, w, h, screen, x, y, SrcCopy);
-        ReleaseDC(IntPtr.Zero, screen);
-        if (!ok) return; // the secure desktop (UAC, lock screen) is up
-        GdiFlush();
-        for (var j = 0; j < h; j++) Marshal.Copy(_inBits + j * _bufW * 4, _behind, j * w, w);
+        for (var tries = 0; tries < 40 && !_stop; tries++)
+        {
+            lock (_screenGate)
+            {
+                _wanted = room;
+                var a = _screenArea;
+                if (a.Width > 0 && x >= a.X && y >= a.Y && x + w <= a.X + a.Width && y + h <= a.Y + a.Height)
+                {
+                    for (var j = 0; j < h; j++) Array.Copy(_screen, (y + j - a.Y) * a.Width + x - a.X, _behind, j * w, w);
+                    _grabWake.Set();
+                    return;
+                }
+            }
+            _grabWake.Set();
+            Thread.Sleep(1);
+        }
+    }
+
+    private void GrabLoop()
+    {
+        while (!_stop)
+        {
+            _grabWake.WaitOne(500);
+            Int32Rect a;
+            lock (_screenGate) a = _wanted;
+            if (a.Width <= 0 || a.Height <= 0) continue;
+            try
+            {
+                if (a.Width > _inW || a.Height > _inH)
+                {
+                    Free(_inDc, _inDib);
+                    (_inW, _inH) = (Math.Max(a.Width, _inW), Math.Max(a.Height, _inH));
+                    (_inDc, _inDib, _inBits) = MakeBuffer(_inW, _inH);
+                }
+                var screen = GetDC(IntPtr.Zero);
+                var ok = BitBlt(_inDc, 0, 0, a.Width, a.Height, screen, a.X, a.Y, SrcCopy);
+                ReleaseDC(IntPtr.Zero, screen);
+                if (!ok) continue; // the secure desktop (UAC, lock screen) is up
+                GdiFlush();
+                if (_spare.Length < a.Width * a.Height) _spare = new int[a.Width * a.Height];
+                for (var j = 0; j < a.Height; j++) Marshal.Copy(_inBits + j * _inW * 4, _spare, j * a.Width, a.Width);
+                lock (_screenGate)
+                    if (_wanted.Width > 0) ((_screen, _spare), _screenArea) = ((_spare, _screen), a);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Copying the screen behind the slime failed", ex);
+                (_inDc, _inDib, _inW, _inH) = (IntPtr.Zero, IntPtr.Zero, 0, 0);
+                Thread.Sleep(200);
+            }
+        }
+        Free(_inDc, _inDib);
     }
 
     private void EnsureBuffers(int w, int h)
@@ -395,14 +506,12 @@ internal sealed class VenomOverlay : IDisposable
         FreeBuffers();
         (_bufW, _bufH) = (Math.Max(w, _bufW), Math.Max(h, _bufH));
         (_outDc, _outDib, _outBits) = MakeBuffer(_bufW, _bufH);
-        (_inDc, _inDib, _inBits) = MakeBuffer(_bufW, _bufH);
     }
 
     private void FreeBuffers()
     {
         Free(_outDc, _outDib);
-        Free(_inDc, _inDib);
-        (_outDc, _outDib, _inDc, _inDib) = (IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        (_outDc, _outDib) = (IntPtr.Zero, IntPtr.Zero);
     }
 
     private static (IntPtr Dc, IntPtr Dib, IntPtr Bits) MakeBuffer(int w, int h)
@@ -449,7 +558,9 @@ internal sealed class VenomOverlay : IDisposable
     {
         _stop = true;
         _wake.Set();
+        _grabWake.Set();
         _thread.Join(500);
+        _grabber.Join(500);
     }
 
     private const int WsExLayered = 0x00080000, WsExTopmost = 0x00000008;
@@ -474,6 +585,7 @@ internal sealed class VenomOverlay : IDisposable
     [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
     [DllImport("user32.dll")]
     private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr screen, ref Pt pos, ref Pt size, IntPtr src, ref Pt srcPos, int key, ref int blend, uint flags);
+    [DllImport("dwmapi.dll")] private static extern int DwmFlush();
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
