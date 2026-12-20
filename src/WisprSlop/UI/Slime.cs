@@ -18,7 +18,7 @@ internal sealed class Slime
     private const int Cell = 2; // device pixels per field sample; the field is smooth, so it is stretched between samples
 
     private float[] _sum = [], _dist = [], _high = [], _nx = [], _ny = [];
-    private float[] _near = [], _hard = [];
+    private float[] _near = [], _hard = [], _bx = [], _by = [];
     private int[] _soft = [], _tmp = [];
 
     /// <param name="behind">The screen behind, 0xRRGGBB, <paramref name="w"/> x <paramref name="h"/>.</param>
@@ -38,7 +38,7 @@ internal sealed class Slime
         // into one distance below. Each thread does its own band of rows.
         var melt = 2.1f * s;
         var reach = 5 * melt;
-        if (_near.Length < n) (_near, _hard) = (new float[n], new float[n]);
+        if (_near.Length < n) (_near, _hard, _bx, _by) = (new float[n], new float[n], new float[n], new float[n]);
         Array.Fill(_hard, reach, 0, n);
         var bands = Math.Min(gh, Environment.ProcessorCount);
         Parallel.For(0, bands, band =>
@@ -103,6 +103,9 @@ internal sealed class Slime
                 var d = -melt * MathF.Log(_sum[k]);
                 d -= lumps * s * 1.4f * (MathF.Exp(1.2f * Noise(x / 21, y / 13, time * 0.55f)) - 1);
                 _dist[k] = d;
+                // How far the glass shifts what is behind it: the pill's gentle ripple, here flowing.
+                _bx[k] = 3.2f * s * Noise(x / 34, y / 30, time * 0.5f + 300);
+                _by[k] = 2.6f * s * Noise(x / 34, y / 30, time * 0.5f + 400);
                 // Each strand keeps its own round back, so there is a groove wherever two meet.
                 var u = Math.Clamp(-_hard[k] / dome, 0, 1);
                 // Fibres: noise stretched along the line of text and bent by slower noise, sliding slowly along.
@@ -122,12 +125,12 @@ internal sealed class Slime
             }
         });
 
-        Soften(behind, w, h, (int)MathF.Round(13 * s), (int)MathF.Round(4 * s));
+        Soften(behind, w, h, Math.Max(1, (int)MathF.Round(s)));
 
         // Light from the upper left.
         const float lx = -0.42f, ly = -0.62f;
         const float hx = -0.26f, hy = -0.52f, hz = 0.81f; // halfway between the light and the eye: where it glints
-        var bend = 16 * s;
+        var bend = 13 * s; // at the rim, where the glass curves away
         Parallel.For(0, h, y =>
         {
             var row = output + (long)y * stride;
@@ -143,22 +146,24 @@ internal sealed class Slime
 
                 // A soft shadow falls just outside and a little below.
                 var sd = Math.Max(0, Mix(_dist, Math.Max(0, j - (int)MathF.Ceiling(s)) * gw + i, gw, fx, fy)) / (4.5f * s);
-                var shade = 0.30f * MathF.Exp(-sd * sd);
+                var shade = 0.16f * MathF.Exp(-sd * sd);
                 var cover = Math.Clamp(0.5f - d, 0, 1);
                 if (cover <= 0) { row[x] = (int)(shade * opacity * 255) << 24; continue; }
 
                 float nx = Mix(_nx, k, gw, fx, fy), ny = Mix(_ny, k, gw, fx, fy);
                 var inv = 1 / MathF.Sqrt(nx * nx + ny * ny + 1);
                 float ux = nx * inv, uy = ny * inv;
-                var p = _soft[Math.Clamp((int)(y - uy * bend), 0, h - 1) * w + Math.Clamp((int)(x - ux * bend), 0, w - 1)];
+                var depth = -d / s;
+                var lens = bend * MathF.Exp(-depth / 1.8f);
+                int sx = Math.Clamp((int)(x - ux * lens + Mix(_bx, k, gw, fx, fy)), 0, w - 1), sy = Math.Clamp((int)(y - uy * lens + Mix(_by, k, gw, fx, fy)), 0, h - 1);
+                var p = _soft[sy * w + sx];
                 float r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
 
-                var depth = -d / s;
                 // Darker toward the rim, where you look through more of it; then a thin bright edge, as on the pill.
                 var toLight = ux * lx + uy * ly;
-                var dark = 0.86f - 0.28f * MathF.Exp(-depth * depth / 16) - 0.34f * Math.Max(0, -toLight);
+                var dark = 1 - 0.16f * MathF.Exp(-depth * depth / 10) - 0.16f * Math.Max(0, -toLight);
                 var lit = Math.Max(0, ux * hx + uy * hy + inv * hz);
-                var gloss = MathF.Pow(lit, 42) * 0.62f + MathF.Pow(lit, 9) * 0.10f;
+                var gloss = MathF.Pow(lit, 60) * 0.55f;
                 var back = Math.Max(0, -toLight) * MathF.Exp(-depth / 3.2f) * 0.30f; // light leaving the far side
                 var rim = MathF.Exp(-depth * 1.5f) * (0.22f + 0.45f * Math.Max(0, toLight));
                 var white = Math.Min(1, gloss + back + rim);
@@ -180,14 +185,14 @@ internal sealed class Slime
         return a + (b - a) * fy;
     }
 
-    /// <summary>The screen behind, smeared along the lines until words melt into tone: two box-blur passes into <see cref="_soft"/>.</summary>
-    private void Soften(int[] src, int w, int h, int along, int across)
+    /// <summary>The screen behind, softened a touch, so it stays readable: two box-blur passes into <see cref="_soft"/>.</summary>
+    private void Soften(int[] src, int w, int h, int r)
     {
         for (var pass = 0; pass < 2; pass++)
         {
             var from = pass == 0 ? src : _soft;
-            Parallel.For(0, h, y => Blur(from, _tmp, y * w, 1, w, along));
-            Parallel.For(0, w, x => Blur(_tmp, _soft, x, w, h, across));
+            Parallel.For(0, h, y => Blur(from, _tmp, y * w, 1, w, r));
+            Parallel.For(0, w, x => Blur(_tmp, _soft, x, w, h, r));
         }
     }
 
