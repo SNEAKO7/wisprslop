@@ -54,6 +54,13 @@ public sealed class HotkeyHook : IDisposable
 
     private const uint RehookMs = 15_000;
 
+    /// <summary>
+    /// For a shortcut you tap rather than hold (Ctrl + Alt, the rewrite): letting go of the combo always raises
+    /// <see cref="HotkeyAction.Stop"/>, however short the press, unless another key was pressed with it (then
+    /// <see cref="HotkeyAction.Cancel"/>, so Ctrl + Alt + D and the like keep working). No double-tap, no hands-free.
+    /// </summary>
+    public bool ReleaseFires { get; init; }
+
     public HotkeyHook(AppSettings settings, Action<HotkeyAction> onAction)
     {
         _settings = settings;
@@ -278,6 +285,12 @@ public sealed class HotkeyHook : IDisposable
 
     private void OnPushToTalkReleased(long now)
     {
+        if (ReleaseFires)
+        {
+            _mode = Mode.Idle;
+            _onAction(HotkeyAction.Stop);
+            return;
+        }
         if (now - _comboDownAt >= TapMs)
         {
             _mode = Mode.Idle;
@@ -344,7 +357,8 @@ public sealed class HotkeyHook : IDisposable
     /// </summary>
     private void MaskWindowsKey()
     {
-        if (!_win) return;
+        // Alt let go on its own would also open an app's menu bar, so a tapped Ctrl + Alt gets the same mask.
+        if (!_win && !(ReleaseFires && _alt)) return;
         Native.SendKey(Native.VK_MASK, keyUp: false);
         Native.SendKey(Native.VK_MASK, keyUp: true);
     }

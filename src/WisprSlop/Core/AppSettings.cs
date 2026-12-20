@@ -54,8 +54,8 @@ public sealed class AppSettings
     public int ClipboardRestoreDelayMs { get; set; } = 3000;
 
     /// <summary>
-    /// Select text you typed and press the dictation shortcut: the local model rewrites it as a clear prompt, under the
-    /// glass. Off: the shortcut always starts dictation.
+    /// Select text you typed and tap Ctrl + Alt: the local model rewrites it as a clear prompt, under the glass.
+    /// Off: Ctrl + Alt does nothing.
     /// </summary>
     public bool RewriteSelection { get; set; } = true;
 

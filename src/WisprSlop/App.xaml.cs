@@ -22,6 +22,7 @@ public partial class App : Application
     private HotkeyHook? _hook;
     private HotkeyHook? _rewriteHook; // Ctrl + Win: dictate a prompt, type the Slop translator's version of it
     private HotkeyHook? _commandHook; // Ctrl + Shift + Space: voice control
+    private HotkeyHook? _venomHook;   // Ctrl + Alt, tapped: rewrite the selected text under the glass
     private TalkBackEngine? _talk;
     private VenomOverlay? _venom;      // the glass that covers selected text while it is rewritten
     private readonly CancellationTokenSource _shutdown = new();
@@ -31,7 +32,7 @@ public partial class App : Application
     private volatile bool _modelBusy;  // the local model is working on the dictation (the GPU is free for it)
     private Session _session;          // which shortcut started this recording
 
-    private enum Session { Dictate, Rewrite, Command }
+    private enum Session { Dictate, Rewrite, Command, Venom }
 
     // A voice action that can't be undone waits here until a tap of Ctrl + Shift + Space confirms it; the steps of the
     // command after it run once it is done.
@@ -137,6 +138,20 @@ public partial class App : Application
                 _commandHook.Start();
             }
 
+            // Ctrl + Alt, tapped with text selected: the glass rewrite. Ctrl + Alt + any key still reaches the app.
+            if (_settings.RewriteSelection)
+            {
+                var venomCombo = new AppSettings { HotkeyCtrl = true, HotkeyWin = false, HotkeyAlt = true, HotkeyShift = false, HotkeyKey = "" };
+                if (venomCombo.HotkeyLabel() == _settings.HotkeyLabel())
+                    Log.Info("Rewrite shortcut off: dictation already uses Ctrl + Alt");
+                else
+                {
+                    _venomHook = new HotkeyHook(venomCombo, action =>
+                        Dispatcher.BeginInvoke(DispatcherPriority.Send, () => OnHotkey(action, Session.Venom))) { ReleaseFires = true };
+                    _venomHook.Start();
+                }
+            }
+
             _ready = true;
             _tray!.SetStatus($"Ready · {_transcriber.Backend} · {model}");
             _pill.ShowMessage($"Ready · hold {_settings.HotkeyLabel()} to dictate", ms: 2600);
@@ -155,12 +170,16 @@ public partial class App : Application
 
     private void OnHotkey(HotkeyAction action, Session kind)
     {
+        if (kind == Session.Venom)
+        {
+            if (action == HotkeyAction.Stop) _ = RewriteSelectedAsync();
+            return;
+        }
         if (kind == Session.Command && ConfirmTap(action)) return;
         switch (action)
         {
             case HotkeyAction.StartPushToTalk:
-                // Dictation starts at once, so no word is lost; if text turns out to be selected, it becomes a rewrite.
-                if (BeginRecording(handsFree: false, kind) && kind == Session.Dictate) _ = RewriteIfSelectedAsync();
+                BeginRecording(handsFree: false, kind);
                 break;
             case HotkeyAction.EnterHandsFree:
                 if (_audio.IsRecording) _pill!.ShowRecording(handsFree: true);
@@ -344,20 +363,25 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// The dictation shortcut pressed with typed text selected: rewrite that text instead of dictating. The check reads
-    /// the selection through UI Automation (no keys pressed, clipboard untouched) while the microphone already runs,
-    /// so dictation is never delayed; a selection found within 400 ms drops the recording and starts the rewrite.
+    /// Ctrl + Alt let go (with no other key): rewrite the selected text. The selection is read through UI Automation, so
+    /// no keys are pressed and the clipboard is untouched.
     /// </summary>
-    private async Task RewriteIfSelectedAsync()
+    private async Task RewriteSelectedAsync()
     {
-        if (!_settings.RewriteSelection || _talk is not { RewriterAvailable: true }) return;
+        if (!_ready || _processing || _audio.IsRecording) return;
+        if (_talk is not { RewriterAvailable: true })
+        {
+            _pill!.ShowMessage("The rewrite model isn't installed · run install.ps1", isError: true);
+            return;
+        }
         SelectedText.Selection? selection;
-        try { selection = await Task.Run(SelectedText.Read).WaitAsync(TimeSpan.FromMilliseconds(400)); }
-        catch (TimeoutException) { return; } // a hung app: keep dictating
-        if (selection is null || !_audio.IsRecording || _session != Session.Dictate) return;
-
-        _audio.Stop(); // nothing was said yet; this press is a rewrite
-        ResetHooks();  // letting go of the keys must not finish a dictation
+        try { selection = await Task.Run(SelectedText.Read).WaitAsync(TimeSpan.FromSeconds(1)); }
+        catch (TimeoutException) { selection = null; } // a hung app
+        if (selection is null)
+        {
+            _pill!.ShowMessage("Select the text to rewrite first (3 words or more), then tap Ctrl+Alt", ms: 3000);
+            return;
+        }
         await RewriteSelectionAsync(selection);
     }
 
@@ -599,6 +623,7 @@ public partial class App : Application
         _hook?.Dispose();
         _rewriteHook?.Dispose();
         _commandHook?.Dispose();
+        _venomHook?.Dispose();
         TypingTarget.Stop();
         _audio.Dispose();
         _talk?.Dispose();
