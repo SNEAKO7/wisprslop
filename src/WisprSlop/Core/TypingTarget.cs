@@ -146,7 +146,7 @@ public static class TypingTarget
             for (var i = 0; i < 20 && Native.GetForegroundWindow() != window; i++) Thread.Sleep(25);
             if (Native.GetForegroundWindow() != window) return false;
         }
-        return known is not null && TryFocus(known.Element, window) || Find(window, known?.Info) is { } again && TryFocus(again, window);
+        return Find(window, known) is { } box && TryFocus(box, window);
     }
 
     private static bool TryFocus(AutomationElement box, IntPtr window)
@@ -162,12 +162,16 @@ public static class TypingTarget
         }
         catch
         {
-            // Gone (chat apps rebuild their box) or not focusable: the caller looks for another.
+            // Gone or not focusable.
         }
         return false;
     }
 
-    private static AutomationElement? Find(IntPtr window, BoxInfo? last)
+    /// <summary>
+    /// The remembered box if it is on screen in the window, else the one that took its place: apps rebuild their box, and
+    /// in an app with tabs (Notepad) the remembered one can belong to a tab that is now hidden, yet still take the focus.
+    /// </summary>
+    private static AutomationElement? Find(IntPtr window, Box? known)
     {
         try
         {
@@ -179,7 +183,8 @@ public static class TypingTarget
                     new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
                         new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document))))
                 .Cast<AutomationElement>().Where(SelectedText.Editable).ToList();
-            var pick = TypingFocus.Pick(boxes.Select(Info).ToList(), last);
+            if (known is not null && boxes.Find(b => b.Equals(known.Element)) is { } same) return same;
+            var pick = TypingFocus.Pick(boxes.Select(Info).ToList(), known?.Info);
             return pick < 0 ? null : boxes[pick];
         }
         catch
