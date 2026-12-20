@@ -21,8 +21,9 @@ public sealed partial class SpokenRewriter
         1. Fix speech-to-text mistakes in tech words ("get hub" is GitHub, "cube CTL" is kubectl, "pie test" is pytest, "slog" is slop).
         2. In your own words, state their intent: what they want to be true afterwards, and the problem behind it.
         3. Keep EVERY ask and only their asks, in their order, with the same meaning. A question stays a question. Never split one ask into steps, and never invent steps, settings, tools or reasons they did not say. Number the asks only when there are two or more.
-        4. Use precise engineering terms. Keep names, numbers and quoted text exactly.
-        5. Say how anyone could check it worked.
+        4. A complaint ("X looks bad", "X is slow") asks to fix X. Say what is wrong and that it must be fixed; never turn it into keeping, preserving or building X.
+        5. Use precise engineering terms. Keep names, numbers and quoted text exactly.
+        6. Say how anyone could check it worked.
         Drop swearing, filler and repeats. Never answer the request. The examples only show the format: never take words, topics or details from them. A short request gets a short rewrite.
         Reply in exactly these four lines:
         Intent: <one sentence>
@@ -52,19 +53,6 @@ public sealed partial class SpokenRewriter
 
     private static readonly string[] Labels = ["Intent:", "Translated:", "Done when:", "Better words:"];
 
-    // Declared before ExampleWords: static fields initialise in this order.
-    private static readonly HashSet<string> StopWords =
-    [
-        "this", "that", "with", "from", "have", "what", "when", "they", "them", "then", "than", "your", "into", "about", "there",
-        "their", "which", "would", "could", "should", "also", "just", "like", "make", "sure", "want", "need", "does", "done",
-        "will", "been", "were", "each", "other", "only", "same", "some", "more", "most", "very", "really", "thing", "things",
-        "stuff", "kind", "kinda", "okay", "please",
-    ];
-
-    /// <summary>Words of the examples, to catch an answer that copies them instead of the prompt.</summary>
-    private static readonly HashSet<string> ExampleWords =
-        TranslatorExamples.SelectMany(e => ContentWords(e.In).Concat(ContentWords(StripLabels(e.Out)))).ToHashSet();
-
     /// <summary>
     /// "Intent / Translated / Done when / Better words" lines for <paramref name="prompt"/>; null when the model is not
     /// installed, not ready within <paramref name="limit"/>, or its answer fails a check. Never throws.
@@ -93,7 +81,8 @@ public sealed partial class SpokenRewriter
             messages.Add(new JsonObject { ["role"] = "user", ["content"] = "Request:\n" + input });
             var body = new JsonObject
             {
-                ["messages"] = messages, ["temperature"] = 0, ["top_k"] = 1, ["max_tokens"] = Math.Clamp(input.Length / 3, 300, 900), // long selected text needs room ["cache_prompt"] = true,
+                ["messages"] = messages, ["temperature"] = 0, ["top_k"] = 1, ["cache_prompt"] = true,
+                ["max_tokens"] = Math.Clamp(input.Length / 3, 300, 900), // long selected text needs room
             };
             using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
             using var resp = await Http.PostAsync($"http://127.0.0.1:{_port}/v1/chat/completions", content, cts.Token).ConfigureAwait(false);
@@ -147,9 +136,7 @@ public sealed partial class SpokenRewriter
         if (!fields.TryGetValue("Translated:", out var translated) || string.IsNullOrWhiteSpace(translated)) return null;
 
         // A small model sometimes rewrites one of its examples instead of the prompt.
-        var said = ContentWords(input);
-        var mine = ContentWords(fields.GetValueOrDefault("Intent:", "") + " " + translated);
-        if (mine.Count(w => ExampleWords.Contains(w) && !said.Contains(w)) >= 5) return null;
+        if (PromptText.CopiesExample(fields.GetValueOrDefault("Intent:", "") + " " + translated, input, TranslatorExamples)) return null;
 
         var kept = new List<string>();
         foreach (Match m in BetterWord().Matches(fields.GetValueOrDefault("Better words:", "")))
@@ -171,18 +158,6 @@ public sealed partial class SpokenRewriter
         if (kept.Count > 0) sb.Append("\nBetter words: ").Append(string.Join(" · ", kept));
         return sb.ToString();
     }
-
-    private static string StripLabels(string s)
-    {
-        foreach (var l in Labels) s = s.Replace(l, " ", StringComparison.OrdinalIgnoreCase);
-        return s;
-    }
-
-    private static HashSet<string> ContentWords(string s) =>
-        ContentWord().Matches(s.ToLowerInvariant()).Select(m => m.Value).Where(w => w.Length >= 4 && !StopWords.Contains(w)).ToHashSet();
-
-    [GeneratedRegex(@"[a-z][a-z0-9'-]+")]
-    private static partial Regex ContentWord();
 
     [GeneratedRegex("[\"“]([^\"”]{1,80})[\"”]\\s*(?:→|->)\\s*([^·\\n]+)")]
     private static partial Regex BetterWord();
