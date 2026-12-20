@@ -405,7 +405,7 @@ public partial class App : Application
             _venom ??= new VenomOverlay();
             var sw = Stopwatch.StartNew();
             var rewrite = _talk.RewriteTypedAsync(selection.Text, TimeSpan.FromSeconds(10));
-            await _venom.CoverAsync(home, selection.Bounds);
+            await _venom.CoverAsync(home, selection.Lines);
             var result = await rewrite;
             Log.Info($"Selection rewrite: {selection.Text.Length} chars -> {(result is null ? "none" : result.Value.Prompt.Length + " chars")} in {sw.ElapsedMilliseconds} ms");
 
@@ -658,7 +658,7 @@ public partial class App : Application
         TypingTarget.Stop();
         _audio.Dispose();
         _talk?.Dispose();
-        _venom?.Close();
+        _venom?.Dispose();
         _tray?.Dispose();
         _transcriber.Dispose();
         _singleInstance?.ReleaseMutex();
