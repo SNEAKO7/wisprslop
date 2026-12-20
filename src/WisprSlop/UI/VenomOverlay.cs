@@ -49,7 +49,8 @@ internal sealed class VenomOverlay : Window
     private readonly Rectangle _sheen = new() { Opacity = 0, IsHitTestVisible = false };
     private readonly TranslateTransform _sheenShift = new();
     private readonly double[] _lag = new double[Points];   // how late each part of the edge moves (0..1)
-    private readonly double[] _cos = new double[Points], _sin = new double[Points];
+    private readonly double[] _theta = new double[Points]; // outline points, as squircle angles, evenly spaced along the edge
+    private Size _thetaFor;                                 // the shape _theta was spaced for
     private readonly Stopwatch _clock = new();
     private FrostGrab? _grab;
     private IntPtr _hwnd;
@@ -99,16 +100,15 @@ internal sealed class VenomOverlay : Window
         _root.Children.Add(_sheen);
         Content = _root;
 
-        // Each stretch of the edge gets its own head start, so the glass creeps out in lobes, not as one ring.
+        // Each stretch of the edge gets its own head start, so the glass creeps out in a few broad lobes, not as one
+        // ring. The lag follows the distance along the edge (not the angle), so a long, flat shape gets lobes, not spikes.
         var rng = new Random(7);
         double a = rng.NextDouble() * 6.3, b = rng.NextDouble() * 6.3, c = rng.NextDouble() * 6.3;
         double lo = double.MaxValue, hi = double.MinValue;
         for (var i = 0; i < Points; i++)
         {
-            var th = 2 * Math.PI * i / Points;
-            _cos[i] = Math.Cos(th);
-            _sin[i] = Math.Sin(th);
-            _lag[i] = 0.5 * Math.Sin(2 * th + a) + 0.3 * Math.Sin(3 * th + b) + 0.2 * Math.Sin(5 * th + c);
+            var u = 2 * Math.PI * i / Points;
+            _lag[i] = 0.5 * Math.Sin(2 * u + a) + 0.3 * Math.Sin(3 * u + b) + 0.2 * Math.Sin(5 * u + c);
             lo = Math.Min(lo, _lag[i]);
             hi = Math.Max(hi, _lag[i]);
         }
@@ -238,7 +238,7 @@ internal sealed class VenomOverlay : Window
             }
             case Phase.Spread:
                 Place(_to, full, s);
-                Draw(drop, full, t, 2 + 11 * Math.Sin(Math.PI * t), 1);
+                Draw(drop, full, t, 2 + 7 * Math.Sin(Math.PI * t), 1);
                 break;
             case Phase.Hold:
             {
@@ -251,7 +251,7 @@ internal sealed class VenomOverlay : Window
             }
             case Phase.Swallow:
                 Place(_to, full, s);
-                Draw(drop, full, 1 - EaseIn(t), 2 + 9 * Math.Sin(Math.PI * t), 1);
+                Draw(drop, full, 1 - EaseIn(t), 2 + 6 * Math.Sin(Math.PI * t), 1);
                 _sheen.Opacity = Math.Max(0, 1 - 3 * t);
                 break;
             case Phase.FadeIn or Phase.FadeOut:
@@ -292,14 +292,16 @@ internal sealed class VenomOverlay : Window
     {
         var cx = Width / 2;
         var cy = Height / 2;
+        if (to != _thetaFor) SpaceAlongEdge(to);
         var pts = new Point[Points];
         for (var i = 0; i < Points; i++)
         {
+            // Each point slides from the drop's outline to the full outline along the same squircle angle.
             var p = Creep(grow, _lag[i]);
-            var ax = from.Width + (to.Width - from.Width) * p;
-            var ay = from.Height + (to.Height - from.Height) * p;
-            var x = ax * Math.Sign(_cos[i]) * Math.Pow(Math.Abs(_cos[i]), Squircle);
-            var y = ay * Math.Sign(_sin[i]) * Math.Pow(Math.Abs(_sin[i]), Squircle);
+            var (x0, y0) = OnSquircle(from, _theta[i]);
+            var (x1, y1) = OnSquircle(to, _theta[i]);
+            var x = x0 + (x1 - x0) * p;
+            var y = y0 + (y1 - y0) * p;
             var len = Math.Sqrt(x * x + y * y);
             if (len > 0.001 && wobble > 0)
             {
@@ -325,10 +327,43 @@ internal sealed class VenomOverlay : Window
         _skin.Opacity = opacity;
     }
 
+    private static (double X, double Y) OnSquircle(Size half, double th)
+    {
+        double c = Math.Cos(th), s = Math.Sin(th);
+        return (half.Width * Math.Sign(c) * Math.Pow(Math.Abs(c), Squircle), half.Height * Math.Sign(s) * Math.Pow(Math.Abs(s), Squircle));
+    }
+
+    /// <summary>
+    /// Picks the outline's points evenly by distance along the edge of a shape of <paramref name="half"/>, so a wide
+    /// shape's long sides get as many points as its rounded ends.
+    /// </summary>
+    private void SpaceAlongEdge(Size half)
+    {
+        const int Fine = 1440;
+        var len = new double[Fine + 1];
+        var (px, py) = OnSquircle(half, 0);
+        for (var k = 1; k <= Fine; k++)
+        {
+            var (x, y) = OnSquircle(half, 2 * Math.PI * k / Fine);
+            len[k] = len[k - 1] + Math.Sqrt((x - px) * (x - px) + (y - py) * (y - py));
+            (px, py) = (x, y);
+        }
+        var j = 0;
+        for (var i = 0; i < Points; i++)
+        {
+            var want = len[Fine] * i / Points;
+            while (j < Fine - 1 && len[j + 1] < want) j++;
+            var step = len[j + 1] - len[j];
+            var f = step > 0 ? (want - len[j]) / step : 0;
+            _theta[i] = 2 * Math.PI * (j + f) / Fine;
+        }
+        _thetaFor = half;
+    }
+
     /// <summary>How far one point of the edge has moved, given the overall progress and that point's lag.</summary>
     private static double Creep(double grow, double lag)
     {
-        const double spread = 0.45; // the latest point starts this far into the phase
+        const double spread = 0.5; // the latest point starts this far into the phase
         var v = Math.Clamp((grow - lag * spread) / (1 - spread), 0, 1);
         return v * v * (3 - 2 * v);
     }

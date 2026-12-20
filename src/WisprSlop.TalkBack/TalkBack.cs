@@ -187,28 +187,11 @@ public sealed class TalkBack : IDisposable
 
         string Field(string label) =>
             lines.Split('\n').FirstOrDefault(l => l.StartsWith(label, StringComparison.Ordinal))?[label.Length..].Trim() ?? "";
-        var prompt = NumberedLines(Field("Translated:"));
+        var prompt = PromptText.NumberedLines(Field("Translated:"));
         if (prompt.Length == 0) return null;
         if (Field("Done when:") is { Length: > 0 } done) prompt += "\n\nDone when: " + done;
         var better = Field("Better words:");
         return (prompt, better.Length > 0 ? "Better words: " + better : "");
-    }
-
-    /// <summary>"1. a 2. b 3. c" on one line becomes one ask per line; anything else is left as it is.</summary>
-    internal static string NumberedLines(string asks)
-    {
-        asks = asks.Trim();
-        if (!asks.StartsWith("1. ", StringComparison.Ordinal)) return asks;
-        var sb = new System.Text.StringBuilder();
-        var from = 0;
-        for (var n = 2; ; n++)
-        {
-            var at = asks.IndexOf($" {n}. ", from + 3, StringComparison.Ordinal);
-            if (at < 0) break;
-            sb.Append(asks[from..at].TrimEnd()).Append('\n');
-            from = at + 1;
-        }
-        return sb.Append(asks[from..].Trim()).ToString();
     }
 
     /// <summary>The local model is installed, so a rewrite can run.</summary>
