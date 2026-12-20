@@ -118,6 +118,24 @@ public static class TypingTarget
         return new(false, null);
     }
 
+    /// <summary>When the focus is on a menu, puts it back in the text box you were in, in the same window.</summary>
+    public static void LeaveMenu()
+    {
+        try
+        {
+            var type = AutomationElement.FocusedElement?.Current.ControlType;
+            if (type != ControlType.MenuItem && type != ControlType.MenuBar && type != ControlType.Menu) return;
+        }
+        catch
+        {
+            return;
+        }
+        var front = Native.GetForegroundWindow();
+        Box? box;
+        lock (Gate) box = Boxes.GetValueOrDefault(front);
+        if (box is not null) Focus(front, box);
+    }
+
     /// <summary>Puts the focus in the remembered box, or in the one that replaced it. True once a text box really has it.</summary>
     private static bool Focus(IntPtr window, Box? known)
     {

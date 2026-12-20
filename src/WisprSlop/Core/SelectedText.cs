@@ -22,8 +22,8 @@ public static class SelectedText
     public sealed record Selection(string Text, IReadOnlyList<Rect> Lines, IntPtr Window);
 
     /// <summary>
-    /// The selection in the focused text box, or null with the reason in the log. Looks again for half a second: letting go
-    /// of Alt can take the focus out of the box for a moment. Call off the UI thread; it never throws.
+    /// The selection in the focused text box, or null with the reason in the log. Letting go
+    /// of Alt moves the focus to the menu bar in some apps (Notepad); then it goes back to the box first. Call off the UI thread; it never throws.
     /// </summary>
     public static Selection? Read()
     {
@@ -32,6 +32,7 @@ public static class SelectedText
         {
             if (i > 0) Thread.Sleep(100);
             if (ReadOnce(out why) is { } selection) return selection;
+            if (i == 0) TypingTarget.LeaveMenu();
         }
         Log.Info($"No selection to rewrite: {why}");
         return null;
