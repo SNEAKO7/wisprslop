@@ -21,12 +21,33 @@ public static class SelectedText
     /// <param name="Window">The window in front when it was read.</param>
     public sealed record Selection(string Text, IReadOnlyList<Rect> Lines, IntPtr Window);
 
-    /// <summary>The selection in the focused text box, or null. Call off the UI thread; it never throws.</summary>
+    /// <summary>
+    /// The selection in the focused text box, or null with the reason in the log. Looks again for half a second: letting go
+    /// of Alt can take the focus out of the box for a moment. Call off the UI thread; it never throws.
+    /// </summary>
     public static Selection? Read()
     {
+        var why = "";
+        for (var i = 0; i < 6; i++)
+        {
+            if (i > 0) Thread.Sleep(100);
+            if (ReadOnce(out why) is { } selection) return selection;
+        }
+        Log.Info($"No selection to rewrite: {why}");
+        return null;
+    }
+
+    private static Selection? ReadOnce(out string why)
+    {
+        why = "";
         try
         {
-            if (FocusedText() is not { } found) return null;
+            if (FocusedText() is not { } found)
+            {
+                var f = AutomationElement.FocusedElement?.Current;
+                why = $"the focus is on {f?.ControlType.ProgrammaticName ?? "nothing"} ({f?.ClassName}), not a text box";
+                return null;
+            }
             var (box, pattern) = found;
             var text = new System.Text.StringBuilder();
             var lines = new List<Rect>();
@@ -39,8 +60,10 @@ public static class SelectedText
             }
 
             var s = text.ToString().Trim();
+            why = $"{s.Length} characters selected";
             if (s.Length < MinChars || s.Length > MaxChars) return null;
             if (s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length < MinWords) return null;
+            why = "the selected text isn't on screen";
 
             // Lines scrolled out of view have no rectangle; the part on screen is what the glass covers.
             var visible = box.Current.BoundingRectangle;
@@ -52,7 +75,7 @@ public static class SelectedText
         }
         catch (Exception ex)
         {
-            Log.Info($"Couldn't read the selection: {ex.Message}");
+            why = ex.Message;
             return null;
         }
     }
@@ -91,7 +114,7 @@ public static class SelectedText
     }
 
     /// <summary>A box you can type into: an editable value, or an edit/document surface that takes the keyboard.</summary>
-    private static bool Editable(AutomationElement el)
+    internal static bool Editable(AutomationElement el)
     {
         if (el.TryGetCurrentPattern(ValuePattern.Pattern, out var v)) return !((ValuePattern)v).Current.IsReadOnly;
         var type = el.Current.ControlType;

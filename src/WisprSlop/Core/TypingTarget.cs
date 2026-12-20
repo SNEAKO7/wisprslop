@@ -1,17 +1,24 @@
 using System.Windows.Automation;
+using WisprBack.Core;
 
 namespace WisprSlop.Core;
 
 /// <summary>
-/// Remembers the last text box you were in, in any app, so dictation can go back to it when nothing you could type
-/// into has the focus (you clicked the desktop, a file list, a button, or the page around the box).
+/// Remembers the text box you were last in, per window, so dictation can go back to it when nothing you could type into
+/// has the focus (you switched to a window without clicking its box, or clicked the desktop, a button or the page around it).
 /// It listens to Windows' focus events (UI Automation); nothing is polled.
 /// </summary>
 public static class TypingTarget
 {
-    private static AutomationElement? _box;
-    private static IntPtr _window;
-    private static string _title = "";
+    /// <param name="CanType">False when there is no text box to type into: pasting would lose the text.</param>
+    /// <param name="MovedTo">Title of the window whose box got the focus, when it had to be moved.</param>
+    public readonly record struct Result(bool CanType, string? MovedTo);
+
+    private sealed record Box(AutomationElement Element, IntPtr Window, BoxInfo Info);
+
+    private static readonly object Gate = new();
+    private static readonly Dictionary<IntPtr, Box> Boxes = []; // the last box of each window
+    private static Box? _last;
     private static bool _started;
 
     /// <summary>Starts listening. Call once; the listener lives as long as the app.</summary>
@@ -22,7 +29,11 @@ public static class TypingTarget
         // Registered off the UI thread: UI Automation events must not be handled on the WPF thread.
         Task.Run(() =>
         {
-            try { Automation.AddAutomationFocusChangedEventHandler(OnFocus); }
+            try
+            {
+                Automation.AddAutomationFocusChangedEventHandler((sender, _) => Remember(sender as AutomationElement));
+                Remember(AutomationElement.FocusedElement); // the box you are in already
+            }
             catch (Exception ex) { Log.Error("Couldn't watch the focus for the last text box", ex); }
         });
     }
@@ -30,19 +41,22 @@ public static class TypingTarget
     public static void Stop()
     {
         if (!_started) return;
-        try { Automation.RemoveAutomationFocusChangedEventHandler(OnFocus); } catch { }
+        try { Automation.RemoveAllEventHandlers(); } catch { }
     }
 
-    private static void OnFocus(object? sender, AutomationFocusChangedEventArgs e)
+    private static void Remember(AutomationElement? el)
     {
         try
         {
-            if (sender is not AutomationElement el || el.Current.ProcessId == Environment.ProcessId) return;
-            if (!IsTextBox(el) || el.Current.IsPassword) return;
+            if (el is null || el.Current.ProcessId == Environment.ProcessId) return;
+            if (BoxAround(el) is not { } box || box.Current.IsPassword) return;
             var window = Native.GetForegroundWindow();
-            _box = el;
-            _window = window;
-            _title = Desktop.Title(window);
+            var found = new Box(box, window, Info(box));
+            lock (Gate)
+            {
+                foreach (var gone in Boxes.Keys.Where(w => !Native.IsWindow(w)).ToList()) Boxes.Remove(gone);
+                Boxes[window] = _last = found;
+            }
         }
         catch
         {
@@ -50,54 +64,108 @@ public static class TypingTarget
         }
     }
 
-    /// <summary>A place you can type: an editable value, or a text surface without one (editors, terminals).</summary>
-    private static bool IsTextBox(AutomationElement el)
+    /// <summary>The text box the focus is in. In web pages the focus can sit on a paragraph inside the editable area.</summary>
+    private static AutomationElement? BoxAround(AutomationElement? el)
     {
-        if (el.TryGetCurrentPattern(ValuePattern.Pattern, out var v)) return !((ValuePattern)v).Current.IsReadOnly;
-        var type = el.Current.ControlType;
-        return (type == ControlType.Edit || type == ControlType.Document)
-               && el.Current.IsKeyboardFocusable && el.TryGetCurrentPattern(TextPattern.Pattern, out _);
+        for (var hop = 0; el is not null && hop < 4; hop++, el = TreeWalker.ControlViewWalker.GetParent(el))
+            if (SelectedText.Editable(el)) return el;
+        return null;
     }
 
-    // Focus on one of these clearly isn't a place to type. Anything else (panes, terminals, custom controls) is left
-    // alone, so dictation never jumps away from an app that takes typing in its own way.
-    private static readonly HashSet<ControlType> NotForTyping =
-    [
-        ControlType.Button, ControlType.List, ControlType.ListItem, ControlType.Tree, ControlType.TreeItem,
-        ControlType.Menu, ControlType.MenuItem, ControlType.MenuBar, ControlType.TabItem, ControlType.Hyperlink,
-        ControlType.Image, ControlType.CheckBox, ControlType.RadioButton, ControlType.ToolBar, ControlType.TitleBar,
-        ControlType.ScrollBar, ControlType.SplitButton, ControlType.DataItem, ControlType.Header, ControlType.HeaderItem,
-    ];
+    private static BoxInfo Info(AutomationElement el)
+    {
+        var c = el.Current;
+        var r = c.BoundingRectangle;
+        return r.IsEmpty ? new BoxInfo(c.ClassName ?? "", c.Name ?? "", 0, 0, 0, 0)
+            : new BoxInfo(c.ClassName ?? "", c.Name ?? "", r.X, r.Y, r.Width, r.Height);
+    }
 
     /// <summary>
-    /// When the focus is on something you can't type into, puts it back in the last text box (bringing its window to
-    /// the front). Call off the UI thread. Returns that window's title when it moved the focus, else null.
+    /// Makes sure the focus is somewhere you can type. If it isn't, goes back to the last box of the window in front, else
+    /// to the last box anywhere (bringing its window to the front), else to the main box of the window in front.
+    /// Call off the UI thread; it never throws.
     /// </summary>
-    public static string? Restore()
+    public static Result Restore()
     {
+        var why = "nothing";
         try
         {
             var focused = AutomationElement.FocusedElement;
             if (focused is not null && focused.Current.ProcessId != Environment.ProcessId)
             {
-                if (IsTextBox(focused)) return null;
-                var type = focused.Current.ControlType;
-                var readOnlyPage = type == ControlType.Document; // a web page or a chat transcript, not its box
-                if (!NotForTyping.Contains(type) && !readOnlyPage) return null;
+                if (BoxAround(focused) is not null) return new(true, null);
+                var type = focused.Current.ControlType.ProgrammaticName.Replace("ControlType.", "");
+                if (TypingFocus.MayTakeTyping(type, focused.Current.FrameworkId ?? "")) return new(true, null);
+                why = $"{type} ({focused.Current.ClassName})";
             }
-
-            var box = _box;
-            var window = _window;
-            if (box is null || !Native.IsWindow(window)) return null;
-            if (Native.GetForegroundWindow() != window) Desktop.BringToFront(window);
-            box.SetFocus();
-            Thread.Sleep(60); // let the app move its caret before the paste
-            Log.Info($"Nothing to type into had the focus; typing into the last text box, in “{_title}”");
-            return _title;
         }
         catch (Exception ex)
         {
-            Log.Info($"Couldn't go back to the last text box: {ex.Message}");
+            why = $"something unreadable ({ex.Message})";
+        }
+
+        var front = Native.GetForegroundWindow();
+        Box? here, last;
+        lock (Gate) (here, last) = (Boxes.GetValueOrDefault(front), _last);
+        if (here is not null && Focus(front, here) || last is not null && last.Window != front && Focus(last.Window, last)
+            || here is null && Focus(front, null))
+        {
+            var title = Desktop.Title(Native.GetForegroundWindow());
+            Log.Info($"The focus was on {why}; typing into the text box in “{title}”");
+            return new(true, title);
+        }
+        Log.Info($"The focus was on {why} and no text box took it (remembered here: {here is not null}, elsewhere: {last is not null})");
+        return new(false, null);
+    }
+
+    /// <summary>Puts the focus in the remembered box, or in the one that replaced it. True once a text box really has it.</summary>
+    private static bool Focus(IntPtr window, Box? known)
+    {
+        if (!Native.IsWindow(window)) return false;
+        if (Native.GetForegroundWindow() != window)
+        {
+            Desktop.BringToFront(window);
+            for (var i = 0; i < 20 && Native.GetForegroundWindow() != window; i++) Thread.Sleep(25);
+            if (Native.GetForegroundWindow() != window) return false;
+        }
+        return known is not null && TryFocus(known.Element, window) || Find(window, known?.Info) is { } again && TryFocus(again, window);
+    }
+
+    private static bool TryFocus(AutomationElement box, IntPtr window)
+    {
+        try
+        {
+            box.SetFocus();
+            for (var i = 0; i < 16; i++)
+            {
+                Thread.Sleep(30); // also lets the app move its caret before the paste
+                if (Native.GetForegroundWindow() == window && BoxAround(AutomationElement.FocusedElement) is not null) return true;
+            }
+        }
+        catch
+        {
+            // Gone (chat apps rebuild their box) or not focusable: the caller looks for another.
+        }
+        return false;
+    }
+
+    private static AutomationElement? Find(IntPtr window, BoxInfo? last)
+    {
+        try
+        {
+            var boxes = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, new AndCondition(
+                    new PropertyCondition(AutomationElement.IsEnabledProperty, true),
+                    new PropertyCondition(AutomationElement.IsOffscreenProperty, false),
+                    new PropertyCondition(AutomationElement.IsKeyboardFocusableProperty, true),
+                    new PropertyCondition(AutomationElement.IsPasswordProperty, false),
+                    new OrCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document))))
+                .Cast<AutomationElement>().Where(SelectedText.Editable).ToList();
+            var pick = TypingFocus.Pick(boxes.Select(Info).ToList(), last);
+            return pick < 0 ? null : boxes[pick];
+        }
+        catch
+        {
             return null;
         }
     }

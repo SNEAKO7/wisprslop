@@ -318,7 +318,13 @@ public partial class App : Application
             _lastText = text;
             _pill.ShowIdle();
             // Focus on the desktop, a list, a button or the page around a box: type into the last text box instead.
-            var into = await Task.Run(TypingTarget.Restore);
+            var (canType, into) = await Task.Run(TypingTarget.Restore);
+            if (!canType)
+            {
+                Clipboard.SetText(text);
+                _pill.ShowMessage("No text box found · your words are copied, paste them with Ctrl+V", ms: 6000);
+                return;
+            }
             await TextInjector.InsertAsync(_settings.AppendSpace ? text + " " : text, _settings);
             if (note.Length > 0) _pill.ShowMessage(note, ms: 6000);
             else if (into is not null) _pill.ShowMessage($"Typed into {(into.Length > 40 ? into[..39] + "…" : into)}", ms: 1800);
@@ -375,8 +381,12 @@ public partial class App : Application
             return;
         }
         SelectedText.Selection? selection;
-        try { selection = await Task.Run(SelectedText.Read).WaitAsync(TimeSpan.FromSeconds(1)); }
-        catch (TimeoutException) { selection = null; } // a hung app
+        try { selection = await Task.Run(SelectedText.Read).WaitAsync(TimeSpan.FromSeconds(2)); }
+        catch (TimeoutException) // a hung app
+        {
+            Log.Info("No selection to rewrite: the app in front didn't answer in time");
+            selection = null;
+        }
         if (selection is null)
         {
             _pill!.ShowMessage("Select the text to rewrite first (3 words or more), then tap Ctrl+Alt", ms: 3000);
