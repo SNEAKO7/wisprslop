@@ -81,10 +81,14 @@ public static class SelectedText
         }
     }
 
-    /// <summary>True when the same text is still selected in the same window, so pasting replaces exactly it.</summary>
+    /// <summary>
+    /// True when the same text is still selected in the same window, so pasting replaces exactly it. The menu bar can take
+    /// the focus just after the selection was first read (Alt again), so this leaves it first too.
+    /// </summary>
     public static bool StillSelected(Selection before)
     {
         if (Native.GetForegroundWindow() != before.Window) return false;
+        TypingTarget.LeaveMenu();
         try
         {
             if (FocusedText() is not { } found) return false;
