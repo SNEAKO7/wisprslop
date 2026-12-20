@@ -74,6 +74,30 @@ public class RecipesTests
     [InlineData("whatever", "https://github.com/anthropics", "github")]
     public void KnowsTheSiteInFront(string title, string url, string want) => Assert.Equal(want, Recipes.SiteOf(title, url));
 
+    private static readonly (string, string)[] Home =
+    [
+        ("hyperlink", "Home"), ("hyperlink", "Shorts"),
+        ("hyperlink", "lofi hip hop radio - beats to relax/study to by Lofi Girl"),
+        ("hyperlink", "Let's build GPT: from scratch, in code by Andrej Karpathy"),
+    ];
+
+    [Theory]
+    [InlineData("play the karpathy video", "pick|first video|karpathy")]           // listed on screen: no search
+    [InlineData("play the first video", "pick|first video|")]
+    [InlineData("open a random one", "pick|random video|")]
+    [InlineData("play a random karpathy video", "pick|random video|karpathy")]
+    [InlineData("play the latest karpathy video",                                    // latest: always the sorted search
+        "navigate|https://www.youtube.com/results?search_query=karpathy&sp=CAI%253D| ; pick|latest video|karpathy")]
+    [InlineData("play the dune trailer", "navigate|https://www.youtube.com/results?search_query=dune+trailer| ; pick|first video|dune trailer")]
+    public void PicksFromTheScreenWhenItCan(string said, string want) =>
+        Assert.Equal(want, Recipes.Plan(said, "youtube", "chrome", Home) is { } p ? string.Join(" ; ", p.Select(x => $"{x.Action}|{x.Target}|{x.Text}")) : null);
+
+    [Theory]
+    [InlineData("play the next video", "youtube")]
+    [InlineData("play the previous song", "")]
+    [InlineData("play this video again", "youtube")]
+    public void LeavesMediaCommandsToTheRules(string said, string site) => Assert.Null(Plan(said, site));
+
     [Fact]
     public void TheHeroCommandSplitsIntoThreeSteps()
     {

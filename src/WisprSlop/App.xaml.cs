@@ -355,6 +355,7 @@ public partial class App : Application
         try { screen = await screenTask.WaitAsync(TimeSpan.FromSeconds(2)); }
         catch { screen = UiScreen.Empty; } // a hung app: decide on the command alone
 
+        StopPressed(); // forget an Esc from before this command: from here on Esc stops it
         // "Open Comet and go to youtube.com" is two steps: each one decided on the screen as it is by then.
         var steps = WisprBack.Core.VoiceRules.Split(said);
         return await RunStepsAsync(steps.Count > 0 ? steps : [said], 0, screen);
@@ -367,48 +368,78 @@ public partial class App : Application
         {
             var label = steps.Count > 1 ? $"{i + 1}/{steps.Count} · " : "";
             screen ??= await Task.Run(Desktop.Read);
-            var (act, why) = await DecideAsync(steps[i], screen);
-            if (act is null) return Show(label + why);
-            Log.Info($"Voice control: “{steps[i]}” in {screen.App} ({screen.Controls.Count} controls) -> {act}");
-            if (Desktop.Risk(act, screen) is { } question)
+            var (acts, why, byModel) = await DecideAsync(steps[i], screen);
+            if (acts is null) return Show(label + why);
+            var done = new List<string>();
+            for (var j = 0; j < acts.Count; j++)
             {
-                _pending = (act, screen, steps, i, DateTime.UtcNow.AddSeconds(8));
-                return Show(label + question + " Tap Ctrl+Shift+Space to do it", 8000);
+                if (StopPressed()) return Show("Stopped");
+                var act = acts[j];
+                var picked = act.Action == "pick"; // opening a video or a result needs no confirming, whatever its title says
+                if (picked)
+                {
+                    (var click, screen) = await PickAsync(act, screen);
+                    if (click is null) return Show(label + "I couldn't find one to pick");
+                    act = click;
+                }
+                Log.Info($"Voice control: “{steps[i]}” in {screen.App} ({screen.Controls.Count} controls) -> {act}");
+                if (!picked && Desktop.Risk(act, screen) is { } question)
+                {
+                    _pending = (act, screen, steps, i, DateTime.UtcNow.AddSeconds(8));
+                    return Show(label + question + " Tap Ctrl+Shift+Space to do it", 8000);
+                }
+                var before = Native.GetForegroundWindow();
+                line = await DoActionAsync(act, screen, label);
+                Remember(steps[i], act, screen, line);
+                done.Add(Goals.Describe(act, screen));
+                var more = j + 1 < acts.Count || i + 1 < steps.Count
+                           || byModel && WisprBack.Core.GoalCheck.LeavesWork(steps[i], new WisprBack.Core.VoiceIntent(act.Action, act.Target, act.Text));
+                if (!more) break;
+                if (Failed(line)) return line; // the next step would act on the wrong screen
+                if (!await Desktop.SettleAsync(act, before, TimeSpan.FromSeconds(10)))
+                    return Show(label + "It didn't finish loading, so I stopped", 4000);
+                screen = await Task.Run(Desktop.Read); // look again before the next move
             }
-            var before = Native.GetForegroundWindow();
-            line = await DoActionAsync(act, screen, label);
-            Remember(steps[i], act, screen, line);
+            // "Play bollywood hits on Spotify" opened Spotify: keep going toward the goal on the new screen.
+            if (byModel && acts.Count == 1 && !Failed(line)
+                && WisprBack.Core.GoalCheck.LeavesWork(steps[i], new WisprBack.Core.VoiceIntent(acts[0].Action, acts[0].Target, acts[0].Text)))
+            {
+                line = await PursueAsync(steps[i], done, label);
+                if (Failed(line) || _pending is not null) return line;
+            }
             if (i + 1 == steps.Count) break;
-            if (Failed(line)) return line; // the next step would act on the wrong screen
-            if (!await Desktop.SettleAsync(act, before, TimeSpan.FromSeconds(10)))
-                return Show(label + "It didn't finish loading, so I stopped", 4000);
             screen = null; // read the screen again for the next step
         }
         return line;
     }
 
-    /// <summary>The action for one step: a rule at once, else nothing for noise, else the local model.</summary>
-    private async Task<(VoiceAction? Act, string Why)> DecideAsync(string step, UiScreen screen)
+    /// <summary>The actions for one step: a rule at once, a recipe for a whole goal, else nothing for noise, else the
+    /// local model. byModel: the model chose it (then goal mode may take more steps).</summary>
+    private async Task<(IReadOnlyList<VoiceAction>? Acts, string Why, bool ByModel)> DecideAsync(string step, UiScreen screen)
     {
         var names = screen.Controls.Select(c => c.Name).ToList();
         // "Again", "undo that", "switch back", "the next one": earlier steps of this session say what to do.
         if (_timeline.Resolve(step, names, screen.App) is { } earlier)
             return earlier.Action == "none"
-                ? (null, earlier.Text.Length > 0 ? earlier.Text : "Nothing to go back to")
-                : (new VoiceAction(earlier.Action, earlier.Target, earlier.Text), "");
+                ? (null, earlier.Text.Length > 0 ? earlier.Text : "Nothing to go back to", false)
+                : ([new VoiceAction(earlier.Action, earlier.Target, earlier.Text)], "", false);
+        // "Play a random PewDiePie video", "search amazon for earbuds": straight to the site's results, then pick.
+        if (WisprBack.Core.Recipes.Plan(step, WisprBack.Core.Recipes.SiteOf(screen.Title), screen.App,
+                screen.Controls.Select(c => (c.Role, c.Name)).ToList()) is { } plan)
+            return (plan.Select(p => new VoiceAction(p.Action, p.Target, p.Text)).ToList(), "", false);
         if (WisprBack.Core.VoiceRules.Match(step, names) is { } rule)
-            return (new VoiceAction(rule.Action, rule.Target, rule.Text), "");
-        if (WisprBack.Core.VoiceRules.IsNoise(step)) return (null, "Didn't get a command");
+            return ([new VoiceAction(rule.Action, rule.Target, rule.Text)], "", false);
+        if (WisprBack.Core.VoiceRules.IsNoise(step)) return (null, "Didn't get a command", false);
         VoiceAction? act;
         _modelBusy = true;
         try { act = VoiceAction.Parse(await _talk!.ChooseActionAsync(step, screen.Describe())); }
         finally { _modelBusy = false; }
-        if (act is null) return (null, "Couldn't work that out");
-        if (act.Action == "none") return (null, "Didn't get a command");
+        if (act is null) return (null, "Couldn't work that out", false);
+        if (act.Action == "none") return (null, "Didn't get a command", false);
         if (act.Action == "click" && int.TryParse(act.Target, out var n) && n >= 1 && n <= screen.Controls.Count
             && !WisprBack.Core.VoiceRules.Mentions(step, screen.Controls[n - 1].Name))
-            return (null, "I can't find that on the screen");
-        return (act, "");
+            return (null, "I can't find that on the screen", false);
+        return ([act], "", true);
     }
 
     // Result lines of Desktop.RunAsync that mean the step didn't happen.

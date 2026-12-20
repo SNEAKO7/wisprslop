@@ -85,11 +85,13 @@ public static partial class Recipes
     /// </summary>
     /// <param name="site">The site in front (<see cref="SiteOf"/>), so "search for cats" on YouTube searches YouTube.</param>
     /// <param name="app">The app in front (its process name), so "play X" in Spotify stays with Spotify's own controls.</param>
-    public static IReadOnlyList<VoiceIntent>? Plan(string said, string site = "", string app = "")
+    /// <param name="controls">The screen's controls (role, name): a video already listed there is picked from it.</param>
+    public static IReadOnlyList<VoiceIntent>? Plan(string said, string site = "", string app = "",
+        IReadOnlyList<(string Role, string Name)>? controls = null)
     {
         var s = VoiceRules.Normalize(said);
         if (s.Length == 0) return null;
-        return Ask(s) ?? Directions(s) ?? Translate(s) ?? Play(s, site, app) ?? SearchOn(s, site);
+        return Ask(s) ?? Directions(s) ?? Translate(s) ?? Play(s, site, app, controls ?? []) ?? SearchOn(s, site);
     }
 
     /// <summary>"ask chatgpt why the sky is blue", "ask claude to explain recursion": opens the chat with the question.</summary>
@@ -127,7 +129,7 @@ public static partial class Recipes
     /// "play a random PewDiePie video", "open PewDiePie's latest video on youtube", "watch the dune trailer",
     /// "put on some lofi music": YouTube's results for the words, then the video to pick.
     /// </summary>
-    private static IReadOnlyList<VoiceIntent>? Play(string s, string site, string app)
+    private static IReadOnlyList<VoiceIntent>? Play(string s, string site, string app, IReadOnlyList<(string Role, string Name)> controls)
     {
         if (PlayVerb().Match(s) is not { Success: true } verb) return null;
         var rest = s[verb.Length..].Trim();
@@ -158,7 +160,12 @@ public static partial class Recipes
             rest = (rest[..k.Index] + " " + rest[(k.Index + k.Length)..]).Trim();
         }
         var q = Clean(rest);
-        if (q.Length == 0) return null;
+        var videoKind = kind is "video" or "videos" or "vid" or "vids" or "clip" or "clips";
+        // "play the first video", "open a random one": from the list on screen.
+        if ((q.Length == 0 || q is "one" or "ones") && which.Length > 0 && (videoKind || kind.Length == 0))
+            return [new VoiceIntent("pick", which + (videoKind || site == "youtube" ? " video" : " item"), "")];
+        // "play the next video", "play this song": media keys and the rules, not a search.
+        if (q.Length == 0 || NotAQuery().IsMatch(q)) return null;
 
         var verbWord = verb.Groups["v"].Value;
         var plays = verbWord is "play" or "watch" or "listen to" or "put on";
@@ -173,6 +180,9 @@ public static partial class Recipes
         if (!youtube) return null;
 
         if (which.Length == 0) which = "first";
+        // Already listed on screen ("play the karpathy video" on YouTube's home page): pick it there.
+        if (which is not "latest" && ListPick.Choose(controls, which + " video", q, strict: true) is not null)
+            return [new VoiceIntent("pick", which + " video", q)];
         var url = Url("youtube", q) + (which == "latest" ? "&sp=CAI%253D" : ""); // sp=CAI%3D: newest first
         return [new VoiceIntent("navigate", url, ""), new VoiceIntent("pick", which + " video", q)];
     }
@@ -183,11 +193,11 @@ public static partial class Recipes
     /// </summary>
     private static IReadOnlyList<VoiceIntent>? SearchOn(string s, string site)
     {
-        if (SearchSiteFor().Match(s) is { Success: true } a && Find(a.Groups["site"].Value) is { } first)
+        if (SearchSiteFor().Match(s) is { Success: true } a && Find(a.Groups["site"].Value) is { Key: not "google" } first)
             return Words(a.Groups["q"].Value) is { Length: > 0 } q1 ? [Go(first.Key, q1)] : null;
         if (SearchVerb().Match(s) is not { Success: true } m) return null;
         var rest = s[m.Length..].Trim();
-        if (OnSite().Match(rest) is { Success: true } o && Find(o.Groups["site"].Value) is { } named)
+        if (OnSite().Match(rest) is { Success: true } o && Find(o.Groups["site"].Value) is { Key: not "google" } named)
             return Words(rest[..o.Index]) is { Length: > 0 } q2 ? [Go(named.Key, q2)] : null;
         // A plain search stays with the site in front, else it is not a recipe (VoiceRules searches Google).
         if (site.Length > 0 && m.Groups["v"].Value.StartsWith("search", StringComparison.Ordinal) && Find(site) is { } here)
@@ -218,7 +228,7 @@ public static partial class Recipes
     private static string Clean(string rest)
     {
         var q = Regex.Replace(rest, @"(?<=\w)'s\b", "");
-        q = Regex.Replace(q, @"^(?:(?:me|us|a|an|some|the|one|of|from|by|video|videos)\s+)+", "");
+        q = Regex.Replace(q, @"^(?:(?:me|us|a|an|some|the|of|from|by|video|videos)\b\s*)+", "");
         q = Regex.Replace(q, @"(?:\s+(?:from|by|of|on|please|for me|channel))+$", "");
         q = Regex.Replace(q, @"\s+(?:from|by)\s+", " ");
         return Regex.Replace(q, @"\s+", " ").Trim();
@@ -238,7 +248,7 @@ public static partial class Recipes
     [GeneratedRegex(@"^translate\s+(?<text>.+?)\s+(?:in)?to\s+(?<lang>[a-z]+)$")]
     private static partial Regex TranslateTo();
 
-    [GeneratedRegex(@"^(?<v>play|watch|listen to|put on|open|show me|pull up|find|bring up|start)\s+")]
+    [GeneratedRegex(@"^(?<v>play|watch|listen to|put on|open|show me|pull up|find|bring up)\s+")]
     private static partial Regex PlayVerb();
 
     [GeneratedRegex(@"\s+(?:on|in|from|using)\s+(?<site>" + SiteNames + @")$")]
@@ -247,11 +257,14 @@ public static partial class Recipes
     [GeneratedRegex(@"\b(some random|random|any|latest|newest|most recent|first|top|second|third|fourth|fifth)\b")]
     private static partial Regex Which();
 
-    [GeneratedRegex(@"\b(videos?|vids?|clips?|trailers?|songs?|music video|music|tracks?|album|playlist|podcast|episode|tutorial|vlog)\b")]
+    [GeneratedRegex(@"\b(videos?(?! (?:call|chat|meeting))|vids?|clips?|trailers?|songs?|music video|music|tracks?|album|playlist|podcast|episode|tutorial|vlog)\b")]
     private static partial Regex Kind();
 
     [GeneratedRegex(@"^(?:search|look up|look for|find|search for)\s+(?:on\s+)?(?<site>" + SiteNames + @")\s+for\s+(?<q>.+)$")]
     private static partial Regex SearchSiteFor();
+
+    [GeneratedRegex(@"^(?:(?:the|this|that|it|next|previous|last|same|again|one|more|other|another)\s*)+$")]
+    private static partial Regex NotAQuery();
 
     [GeneratedRegex(@"^(?<v>search for|search|look up|look for|find)\s+")]
     private static partial Regex SearchVerb();

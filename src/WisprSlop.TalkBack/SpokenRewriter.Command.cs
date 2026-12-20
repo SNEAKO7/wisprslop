@@ -66,7 +66,7 @@ public sealed partial class SpokenRewriter
     /// describe only their fixed values, and text is "" where the action takes none. llama.cpp turns it into a grammar
     /// per request.
     /// </summary>
-    private static JsonObject CommandSchemaFor(string screen)
+    private static JsonObject CommandSchemaFor(string screen, bool goal = false)
     {
         var ids = ControlIds().Matches(screen).Select(m => m.Groups[1].Value).Distinct().ToList();
         var anyOf = new JsonArray
@@ -80,6 +80,7 @@ public sealed partial class SpokenRewriter
             Branch(["read"], Empty(), Empty()),
         };
         if (ids.Count > 0) anyOf.Add(Branch(["click"], OneOf(ids), Empty()));
+        if (goal) anyOf.Add(Branch(["done"], Empty(), Str(120)));
         return new JsonObject { ["anyOf"] = anyOf };
 
         static JsonObject Branch(string[] actions, JsonObject target, JsonObject text) => new()

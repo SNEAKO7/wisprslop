@@ -349,6 +349,10 @@ public sealed class TalkBack : IDisposable
     public Task<string?> ChooseActionAsync(string said, string screen) =>
         _rewriter?.ChooseActionAsync(said, screen, TimeSpan.FromSeconds(15)) ?? Task.FromResult<string?>(null);
 
+    /// <summary>Goal mode: the next action toward a goal given the steps done (one per line), "done" included; null when none in time.</summary>
+    public Task<string?> ChooseNextAsync(string goal, string done, string screen) =>
+        _rewriter?.ChooseNextAsync(goal, done, screen, TimeSpan.FromSeconds(15)) ?? Task.FromResult<string?>(null);
+
     /// <summary>Starts loading the local model now (a shortcut that may need it went down); no-op when loaded.</summary>
     public void WarmModel() => _rewriter?.Warm();
 

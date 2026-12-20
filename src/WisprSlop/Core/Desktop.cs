@@ -302,6 +302,7 @@ public static partial class Desktop
     private static string Open(string want)
     {
         if (want.Length == 0) return "Which app?";
+        if (BrowserWord().IsMatch(want.Trim())) return OpenBrowser();
         var hit = BestApp(want);
         if (hit is null && DateTime.UtcNow - _appsRead > TimeSpan.FromSeconds(30))
         {
@@ -322,6 +323,44 @@ public static partial class Desktop
         catch
         {
             return $"No app called “{Clip(want, 30)}”";
+        }
+    }
+
+    /// <summary>"Open the browser": the browser already open comes to the front, else the default one starts.</summary>
+    private static string OpenBrowser()
+    {
+        var open = Process.GetProcesses()
+            .Where(p => p.MainWindowHandle != IntPtr.Zero && BrowserApps.Contains(p.ProcessName))
+            .OrderByDescending(p => p.MainWindowHandle == Native.GetForegroundWindow())
+            .FirstOrDefault();
+        if (open is not null)
+        {
+            BringToFront(open.MainWindowHandle);
+            return $"Switched to {Browsers.FirstOrDefault(b => b.Process.Equals(open.ProcessName, StringComparison.OrdinalIgnoreCase))?.Name ?? open.ProcessName}";
+        }
+        if (DefaultBrowserExe() is { } exe)
+        {
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+            return $"Opening {Browsers.FirstOrDefault(b => b.Exe.Equals(Path.GetFileName(exe), StringComparison.OrdinalIgnoreCase))?.Name ?? "the browser"}";
+        }
+        Process.Start(new ProcessStartInfo("https://www.google.com") { UseShellExecute = true });
+        return "Opening the browser";
+    }
+
+    /// <summary>The program Windows opens web links with (Settings, Default apps), or null when it can't tell.</summary>
+    private static string? DefaultBrowserExe()
+    {
+        try
+        {
+            using var choice = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
+            if (choice?.GetValue("ProgId") is not string progId) return null;
+            using var cmd = Registry.ClassesRoot.OpenSubKey(progId + @"\shell\open\command");
+            var exe = (cmd?.GetValue("") as string)?.Split('"', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+            return exe is not null && File.Exists(exe) ? exe : null;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
         }
     }
 
@@ -393,6 +432,7 @@ public static partial class Desktop
         if (done.Action is not ("open" or "switch" or "navigate")) return true;
         var start = DateTime.UtcNow;
         var page = done.Action == "navigate";
+        var browser = done.Action == "open" && BrowserWord().IsMatch(done.Target.Trim()); // may already have been in front
         var site = page && ToUrl(done.Target) is { } u ? Site(u) : "";
         var from = _navigatedFrom;
         var nudged = false;
@@ -405,7 +445,7 @@ public static partial class Desktop
         {
             var now = DateTime.UtcNow;
             var fg = Native.GetForegroundWindow();
-            var front = fg != IntPtr.Zero && (page ? IsBrowser(AppName(fg)) : fg != windowBefore || done.Action == "switch");
+            var front = fg != IntPtr.Zero && (page || browser ? IsBrowser(AppName(fg)) : fg != windowBefore || done.Action == "switch");
             if (!front && done.Action == "open" && !nudged && now - start > max / 2)
             {
                 // Windows sometimes keeps a newly started app behind: bring its window forward.
@@ -765,6 +805,9 @@ public static partial class Desktop
 
     [GeneratedRegex(@"\b(send|delete|remove|discard|buy|pay|purchase|order|checkout|submit|post|publish|reply all|uninstall|format|erase|empty|sign out|log ?out|transfer|don'?t save|close)\b", RegexOptions.IgnoreCase)]
     private static partial Regex RiskyName();
+
+    [GeneratedRegex(@"^(?:the |a |my |your |default |web |internet |the default |the web |a web |my web )*(?:browser|web browser|internet)$", RegexOptions.IgnoreCase)]
+    private static partial Regex BrowserWord();
 
     [GeneratedRegex(@"^(ctrl\+)?enter$|alt\+f4|^ctrl\+[wq]$|shift\+del(ete)?")]
     private static partial Regex RiskyKeys();

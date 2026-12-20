@@ -24,7 +24,9 @@ public static partial class ListPick
     /// <param name="controls">The screen's controls in order (role, name), as UiScreen lists them.</param>
     /// <param name="what">Which and what: "first video", "random video", "latest video", "2 video", "first result".</param>
     /// <param name="hint">Words the item should match ("pewdiepie"); items that match come first when there are any.</param>
-    public static int? Choose(IReadOnlyList<(string Role, string Name)> controls, string what, string hint = "", Random? random = null)
+    /// <param name="strict">Only items that match the hint: null when none does.</param>
+    public static int? Choose(IReadOnlyList<(string Role, string Name)> controls, string what, string hint = "", Random? random = null,
+        bool strict = false)
     {
         var parts = what.Trim().ToLowerInvariant().Split(' ', 2);
         var which = parts[0];
@@ -44,6 +46,7 @@ public static partial class ListPick
         if (video && items.Where(i => !IsShort(controls[i - 1].Name)).ToList() is { Count: > 0 } longForm) items = longForm;
         var words = HintWords(hint);
         if (words.Count > 0 && items.Where(i => Names(controls[i - 1].Name, words)).ToList() is { Count: > 0 } named) items = named;
+        else if (strict) return null;
 
         if (which == "random")
         {
