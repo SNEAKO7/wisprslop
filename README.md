@@ -218,6 +218,9 @@ Hold **Ctrl + Shift + Space**, say what to do, let go. Everything runs on your P
 | "search for flights to Goa" | Web search in your default browser |
 | "go to github dot com", "open YouTube in Comet", "visit the Gmail website" | Opens the site in the browser you name (through its address bar, or by starting it), else the one in front, else your default |
 | "open Comet and go to youtube.com", "select all and copy", "type hello and press enter" | Chained commands run step by step; each step waits for the window or page to finish loading and looks at the screen again |
+| "open the browser, open YouTube and play a random PewDiePie video", "play the latest MKBHD video", "watch the dune trailer" | Goes straight to YouTube's results and plays one (first, random, latest, second...); a video already on screen is played from there |
+| "search amazon for earbuds", "look up black holes on wikipedia", "find dosa near me on google maps", "ask ChatGPT why the sky is blue", "directions to the airport", "translate good morning to Hindi" | Opens the site's own results page (YouTube, Amazon, Flipkart, Wikipedia, GitHub, Reddit, Maps, Spotify, IMDb, Netflix, X, LinkedIn, Gmail, Drive, ChatGPT, Claude, Perplexity...). "search for X" while one of these is in front searches that site |
+| "play bollywood hits on Spotify", "open Settings and turn on dark mode", "open Slack and message Rahul good morning" | Goal mode: after the first step it looks at the screen again and picks the next move, until it is done (6 steps at most). Press **Esc** to stop it. It stops before sending, buying or deleting and tells you it's ready |
 | "do that again", "undo that", "switch back", "the next one" | Uses what it did in the last few minutes |
 | "scroll to the top", "go to tab 3", "zoom in", "next song", "pause" | Instant key and media actions |
 | "read the screen to me" | Reads the window's text aloud |
@@ -250,3 +253,5 @@ command from text.
 Whisper (MIT, OpenAI) · whisper.cpp (MIT) · Whisper.net (MIT) · NAudio (MIT) ·
 Supertonic 3 (OpenRAIL-M, Supertone) · sherpa-onnx (Apache-2.0) · llama.cpp (MIT) · Qwen3.5-2B (Apache-2.0, Qwen).
 The skill builds on ideas from the MIT-licensed pstack skills by Lauren Tan.
+Voice control's goal mode, site shortcuts and safety words follow ideas from OpenSky (Abhishek764/opensky, MIT) and
+Freefall (walidboulanouar/freefall, MIT).
