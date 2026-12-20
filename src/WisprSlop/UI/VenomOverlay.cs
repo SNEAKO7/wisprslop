@@ -8,8 +8,8 @@ namespace WisprSlop.UI;
 
 /// <summary>
 /// The rewrite effect. A drop of the pill's glass flies to the selected text and creeps over it like alien slime: it
-/// covers the words themselves (<see cref="SlimeBody"/>), not a box around them, with lumps, drips and a surface that
-/// keeps moving (<see cref="Slime"/>). The text behind is swapped (the glass is live, so the new prompt shows through as
+/// covers the words themselves (<see cref="SlimeBody"/>), not a box around them, as a bundle of wet strands that
+/// keep moving (<see cref="Slime"/>). The text behind is swapped (the glass is live, so the new prompt shows through as
 /// it lands), then the slime crawls back into a drop that flies home to the pill.
 ///
 /// A see-through, click-through, always-on-top window that never takes the focus, so the app keeps its selection and its
@@ -19,7 +19,7 @@ namespace WisprSlop.UI;
 /// </summary>
 internal sealed class VenomOverlay : IDisposable
 {
-    private const double FlyMs = 280, SpreadMs = 620, SwallowMs = 420, FadeMs = 160;
+    private const double FlyMs = 280, SpreadMs = 760, SwallowMs = 480, FadeMs = 160;
     private const int FrameMs = 15;
 
     private enum Phase { Hidden, Fly, Spread, Hold, Swallow, FlyBack, FadeIn, FadeOut }

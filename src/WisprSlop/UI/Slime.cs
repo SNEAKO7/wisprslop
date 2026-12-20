@@ -2,19 +2,23 @@ using System.Windows;
 
 namespace WisprSlop.UI;
 
-/// <summary>One piece of slime: a fat line from A to B (device pixels). Pieces close together melt into one body.</summary>
-internal readonly record struct Goo(float Ax, float Ay, float Bx, float By, float R);
+/// <summary>
+/// One piece of slime: a line from A to B (device pixels), RA thick at A and RB at B. Pieces in a row with the same
+/// <paramref name="Strand"/> are one strand; different strands melt together where they touch.
+/// </summary>
+internal readonly record struct Goo(float Ax, float Ay, float Bx, float By, float RA, float RB, int Strand);
 
 /// <summary>
-/// Draws liquid glass in any shape. The shape is a distance field: every <see cref="Goo"/> adds to it and neighbours fuse
-/// smoothly, then slow noise makes the edge lumpy. The field's slope is the surface of the slime, which bends the screen
+/// Draws liquid glass in any shape. The shape is a distance field: every strand adds to it and neighbours fuse
+/// softly, with a groove left between them, and stretched noise gives the surface its fibres. The field's slope is the surface of the slime, which bends the screen
 /// behind it like a lens and catches the light. Pure arithmetic on pixel arrays, so it can be drawn and checked off screen.
 /// </summary>
 internal sealed class Slime
 {
-    private const int Cell = 3; // device pixels per field sample; the field is smooth, so it is stretched between samples
+    private const int Cell = 2; // device pixels per field sample; the field is smooth, so it is stretched between samples
 
     private float[] _sum = [], _dist = [], _high = [], _nx = [], _ny = [];
+    private float[] _near = [], _hard = [];
     private int[] _soft = [], _tmp = [];
 
     /// <param name="behind">The screen behind, 0xRRGGBB, <paramref name="w"/> x <paramref name="h"/>.</param>
@@ -30,29 +34,65 @@ internal sealed class Slime
         if (_soft.Length < w * h) (_soft, _tmp) = (new int[w * h], new int[w * h]);
         Array.Clear(_sum, 0, n);
 
-        // Smooth union: the sum of exp(-d/melt) over all pieces, turned back into one distance below.
-        var melt = 4.5f * s;
-        var reach = 4.5f * melt;
-        foreach (var g in goo)
+        // Smooth union: within a strand the nearest piece counts; over the strands the sum of exp(-d/melt), turned back
+        // into one distance below. Each thread does its own band of rows.
+        var melt = 2.1f * s;
+        var reach = 5 * melt;
+        if (_near.Length < n) (_near, _hard) = (new float[n], new float[n]);
+        Array.Fill(_hard, reach, 0, n);
+        var bands = Math.Min(gh, Environment.ProcessorCount);
+        Parallel.For(0, bands, band =>
         {
-            if (g.R <= 0.3f) continue;
-            float ax = g.Ax - left, ay = g.Ay - top, dx = g.Bx - g.Ax, dy = g.By - g.Ay, len2 = dx * dx + dy * dy;
-            var far = g.R + reach;
-            int x0 = Math.Max(0, (int)((Math.Min(ax, ax + dx) - far) / Cell)), x1 = Math.Min(gw - 1, (int)((Math.Max(ax, ax + dx) + far) / Cell) + 1);
-            int y0 = Math.Max(0, (int)((Math.Min(ay, ay + dy) - far) / Cell)), y1 = Math.Min(gh - 1, (int)((Math.Max(ay, ay + dy) + far) / Cell) + 1);
-            for (var j = y0; j <= y1; j++)
-                for (var i = x0; i <= x1; i++)
+            int top0 = gh * band / bands, top1 = gh * (band + 1) / bands - 1;
+            for (var from = 0; from < goo.Count;)
+            {
+                var to = from;
+                int bx0 = gw, bx1 = -1, by0 = gh, by1 = -1;
+                for (; to < goo.Count && goo[to].Strand == goo[from].Strand; to++)
                 {
-                    float px = i * Cell - ax, py = j * Cell - ay;
-                    var u = len2 > 0 ? Math.Clamp((px * dx + py * dy) / len2, 0, 1) : 0;
-                    float ex = px - u * dx, ey = py - u * dy;
-                    var d = MathF.Sqrt(ex * ex + ey * ey) - g.R;
-                    if (d < reach) _sum[j * gw + i] += MathF.Exp(-d / melt);
+                    var (x0, x1, y0, y1) = Box(goo[to]);
+                    (bx0, bx1, by0, by1) = (Math.Min(bx0, x0), Math.Max(bx1, x1), Math.Min(by0, y0), Math.Max(by1, y1));
                 }
-        }
+                if (bx0 <= bx1 && by0 <= by1)
+                {
+                    for (var j = by0; j <= by1; j++) Array.Fill(_near, reach, j * gw + bx0, bx1 - bx0 + 1);
+                    for (var q = from; q < to; q++)
+                    {
+                        var g = goo[q];
+                        var (x0, x1, y0, y1) = Box(g);
+                        float ax = g.Ax - left, ay = g.Ay - top, dx = g.Bx - g.Ax, dy = g.By - g.Ay, len2 = dx * dx + dy * dy;
+                        for (var j = y0; j <= y1; j++)
+                            for (var i = x0; i <= x1; i++)
+                            {
+                                float px = i * Cell - ax, py = j * Cell - ay;
+                                var u = len2 > 0 ? Math.Clamp((px * dx + py * dy) / len2, 0, 1) : 0;
+                                float ex = px - u * dx, ey = py - u * dy;
+                                var d = MathF.Sqrt(ex * ex + ey * ey) - (g.RA + (g.RB - g.RA) * u);
+                                var k = j * gw + i;
+                                if (d < _near[k]) _near[k] = d;
+                            }
+                    }
+                    for (var j = by0; j <= by1; j++)
+                        for (var k = j * gw + bx0; k <= j * gw + bx1; k++)
+                        {
+                            if (_near[k] >= reach) continue;
+                            _sum[k] += MathF.Exp(-_near[k] / melt);
+                            if (_near[k] < _hard[k]) _hard[k] = _near[k];
+                        }
+                }
+                from = to;
+            }
 
-        // Distance to the edge (negative inside), made lumpy, and the height of the surface above the page.
-        var dome = 11 * s;
+            (int X0, int X1, int Y0, int Y1) Box(Goo g)
+            {
+                var far = Math.Max(g.RA, g.RB) + reach;
+                return (Math.Max(0, (int)((Math.Min(g.Ax, g.Bx) - left - far) / Cell)), Math.Min(gw - 1, (int)((Math.Max(g.Ax, g.Bx) - left + far) / Cell) + 1),
+                    Math.Max(top0, (int)((Math.Min(g.Ay, g.By) - top - far) / Cell)), Math.Min(top1, (int)((Math.Max(g.Ay, g.By) - top + far) / Cell) + 1));
+            }
+        });
+
+        // Distance to the edge (negative inside), a little uneven, and the height of the surface above the page.
+        var dome = 6.5f * s;
         Parallel.For(0, gh, j =>
         {
             for (var i = 0; i < gw; i++)
@@ -61,12 +101,14 @@ internal sealed class Slime
                 if (_sum[k] <= 0) { _dist[k] = reach; _high[k] = 0; continue; }
                 float x = (i * Cell + left) / s, y = (j * Cell + top) / s;
                 var d = -melt * MathF.Log(_sum[k]);
-                // It swells freely but thins only a little, so no letter pokes out.
-                d -= lumps * s * 4 * (MathF.Exp(1.3f * Noise(x / 27, y / 21, time * 0.55f) + 0.5f * Noise(x / 10, y / 10, time * 0.9f + 40)) - 1);
+                d -= lumps * s * 1.4f * (MathF.Exp(1.2f * Noise(x / 21, y / 13, time * 0.55f)) - 1);
                 _dist[k] = d;
-                var u = Math.Clamp(-d / dome, 0, 1);
+                // Each strand keeps its own round back, so there is a groove wherever two meet.
+                var u = Math.Clamp(-_hard[k] / dome, 0, 1);
+                // Fibres: noise stretched along the line of text and bent by slower noise, sliding slowly along.
+                var sway = 5 * Noise(x / 38, y / 17, time * 0.4f + 200);
                 _high[k] = dome * MathF.Sqrt(1 - (1 - u) * (1 - u))
-                           + u * s * (9f * Noise(x / 24, y / 15, time * 0.7f + 80) + 2.2f * Noise(x / 9, y / 8, time + 120));
+                           + u * s * (1.1f * Noise(x / 44 - time * 0.5f, (y + sway) / 3.6f, time * 0.25f + 80) + 2.6f * Noise(x / 26, y / 11, time * 0.7f + 120));
             }
         });
         Parallel.For(0, gh, j =>
@@ -80,11 +122,11 @@ internal sealed class Slime
             }
         });
 
-        Soften(behind, w, h, Math.Max(1, (int)MathF.Round(5 * s)));
+        Soften(behind, w, h, (int)MathF.Round(13 * s), (int)MathF.Round(4 * s));
 
         // Light from the upper left.
         const float lx = -0.42f, ly = -0.62f;
-        const float hx = -0.23f, hy = -0.34f, hz = 0.91f; // halfway between the light and the eye: where it glints
+        const float hx = -0.26f, hy = -0.52f, hz = 0.81f; // halfway between the light and the eye: where it glints
         var bend = 16 * s;
         Parallel.For(0, h, y =>
         {
@@ -114,14 +156,14 @@ internal sealed class Slime
                 var depth = -d / s;
                 // Darker toward the rim, where you look through more of it; then a thin bright edge, as on the pill.
                 var toLight = ux * lx + uy * ly;
-                var dark = 1 - 0.34f * MathF.Exp(-depth * depth / 22) - 0.20f * Math.Max(0, -toLight);
+                var dark = 0.86f - 0.28f * MathF.Exp(-depth * depth / 16) - 0.34f * Math.Max(0, -toLight);
                 var lit = Math.Max(0, ux * hx + uy * hy + inv * hz);
-                var gloss = MathF.Pow(lit, 220) * 0.60f + MathF.Pow(lit, 26) * 0.12f;
+                var gloss = MathF.Pow(lit, 42) * 0.62f + MathF.Pow(lit, 9) * 0.10f;
                 var back = Math.Max(0, -toLight) * MathF.Exp(-depth / 3.2f) * 0.30f; // light leaving the far side
                 var rim = MathF.Exp(-depth * 1.5f) * (0.22f + 0.45f * Math.Max(0, toLight));
                 var white = Math.Min(1, gloss + back + rim);
-                r = r * dark * (1 - white) + 255 * white;
-                g = g * dark * (1 - white) + 255 * white;
+                r = r * dark * (1 - white) + 226 * white; // a cold light, as on wet black
+                g = g * dark * (1 - white) + 236 * white;
                 b = b * dark * (1 - white) + 255 * white;
 
                 var a = (cover + (1 - cover) * shade) * opacity;
@@ -138,14 +180,14 @@ internal sealed class Slime
         return a + (b - a) * fy;
     }
 
-    /// <summary>The screen behind, softened until words melt into tone: two box-blur passes into <see cref="_soft"/>.</summary>
-    private void Soften(int[] src, int w, int h, int r)
+    /// <summary>The screen behind, smeared along the lines until words melt into tone: two box-blur passes into <see cref="_soft"/>.</summary>
+    private void Soften(int[] src, int w, int h, int along, int across)
     {
         for (var pass = 0; pass < 2; pass++)
         {
             var from = pass == 0 ? src : _soft;
-            Parallel.For(0, h, y => Blur(from, _tmp, y * w, 1, w, r));
-            Parallel.For(0, w, x => Blur(_tmp, _soft, x, w, h, r));
+            Parallel.For(0, h, y => Blur(from, _tmp, y * w, 1, w, along));
+            Parallel.For(0, w, x => Blur(_tmp, _soft, x, w, h, across));
         }
     }
 
