@@ -23,6 +23,7 @@ public sealed partial class SpokenRewriter
         5. Match the place: short and casual for chat, a greeting and a sign-off for email only when it is an email. Keep it short unless they ask for long.
         6. Write in the language of the request, unless they ask for another one.
         7. If a line says who they mean, call that person by that name.
+        8. Never claim they did something they didn't say (attached, sent, fixed), and never leave blanks like [Your Name].
         """;
 
     private const string FinderPrompt =

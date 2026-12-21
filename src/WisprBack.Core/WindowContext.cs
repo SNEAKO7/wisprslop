@@ -44,6 +44,9 @@ public static partial class WindowContext
         text = Fence().Replace(text, "$1").Trim();
         text = Opener().Replace(text, "").Trim();
         if (text.Length >= 2 && (text[0], text[^1]) is ('"', '"') or ('“', '”')) text = text[1..^1].Trim();
+        // "Best, [Your Name]": a sign-off with a blank to fill is dropped; any other blank means the text isn't ready.
+        text = string.Join("\n", text.Split('\n').Where(l => !SignOff().IsMatch(l.Trim()))).Trim();
+        if (Placeholder().IsMatch(text)) return null;
         if (text.Length == 0) return null;
         if (string.Equals(Normal(text), Normal(request), StringComparison.OrdinalIgnoreCase)) return null;
         return text;
@@ -137,6 +140,12 @@ public static partial class WindowContext
 
     [GeneratedRegex(@"\b(?:(?:the|this|that|our) (?:new |other |last )?(?:guy|girl|person|man|woman|hire|joiner|member|colleague|teammate|intern|sender|recruiter|customer|client)|him|her|he|she|them)\b", RegexOptions.IgnoreCase)]
     private static partial Regex PersonWords();
+
+    [GeneratedRegex(@"\[(?:your|insert|name|recipient|date|time|company)[^\]]{0,30}\]", RegexOptions.IgnoreCase)]
+    private static partial Regex Placeholder();
+
+    [GeneratedRegex(@"^(?:(?:best|regards|best regards|thanks|cheers|sincerely|kind regards)[,!]?\s*)?\[[^\]]{1,30}\]\.?$", RegexOptions.IgnoreCase)]
+    private static partial Regex SignOff();
 
     [GeneratedRegex(@"[ \t\u00A0]+")]
     private static partial Regex Spaces();

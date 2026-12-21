@@ -91,4 +91,13 @@ public class WindowContextTests
     [InlineData("Priya", "her", false)]          // "reply to her" may well mean who wrote it
     public void TheNewPersonIsNotJustWhoWrote(string name, string reference, bool expected) =>
         Assert.Equal(expected, WindowContext.OnlyAuthor(name, reference, Chat));
+
+    [Fact]
+    public void DropsABlankSignOff() =>
+        Assert.Equal("Hi Arjun,\nThanks for the Q3 report!\nBest,",
+            WindowContext.CleanReply("Hi Arjun,\nThanks for the Q3 report!\nBest,\n[Your Name]", "reply to him"));
+
+    [Fact]
+    public void ABlankInTheTextIsNoAnswer() =>
+        Assert.Null(WindowContext.CleanReply("See you on [date] at the office.", "say see you"));
 }
