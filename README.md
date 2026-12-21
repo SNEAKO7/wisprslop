@@ -19,12 +19,14 @@ The network is used once, to download the model.
 | Press **Ctrl + Space** again | Finish hands-free dictation |
 | Hold **Ctrl + Win**, talk, release | Dictate a prompt and type the Slop translator's developer-ready version of it (double-tap for hands-free, as above) |
 | Hold **Ctrl + Shift + Space**, say a command, release | Voice control: Wispr Slop does it on your PC (see below) |
+| Select text, tap **Ctrl + Alt** | Rewrite the selection as a clear prompt, under the glass |
+| Hold **Ctrl + Alt**, say what you want, release | Write for me: the local model writes it (a reply, a message, an email) and types it into your box. It uses the text on screen, like a name in a chat thread (read on your PC, nothing is sent anywhere; set `"ReadWindow": "ask"` or `"never"` in settings.json to change that), and it never presses Send. Ctrl+Z takes it back |
 | **Esc** | Cancel the current dictation |
 | Click the idle bar | Start hands-free dictation |
 
 Wispr Slop takes Ctrl + Space for itself, so apps no longer see it (in code editors it usually
-opens suggestions, and some Asian keyboard layouts use it to switch input). Ctrl + Alt + Space and
-the like still reach your apps; Ctrl + Shift + Space is voice control. To use Wispr Flow's Ctrl + Win instead, set
+opens suggestions, and some Asian keyboard layouts use it to switch input). Ctrl + Alt + D and
+the like still reach your apps (Ctrl + Alt + Space keeps write-for-me listening after you let go); Ctrl + Shift + Space is voice control. To use Wispr Flow's Ctrl + Win instead, set
 `"HotkeyWin": true` and `"HotkeyKey": ""` in `%LOCALAPPDATA%\WisprSlop\settings.json`; then
 Ctrl + Win + Space starts hands-free, other Ctrl + Win shortcuts cancel the dictation and go
 through, and the Ctrl + Win prompt rewrite is off.

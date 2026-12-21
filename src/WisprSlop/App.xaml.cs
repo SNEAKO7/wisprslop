@@ -22,7 +22,7 @@ public partial class App : Application
     private HotkeyHook? _hook;
     private HotkeyHook? _rewriteHook; // Ctrl + Win: dictate a prompt, type the Slop translator's version of it
     private HotkeyHook? _commandHook; // Ctrl + Shift + Space: voice control
-    private HotkeyHook? _venomHook;   // Ctrl + Alt, tapped: rewrite the selected text under the glass
+    private HotkeyHook? _venomHook;   // Ctrl + Alt: tapped, rewrite the selected text under the glass; held, write for me
     private TalkBackEngine? _talk;
     private VenomOverlay? _venom;      // the glass that covers selected text while it is rewritten
     private readonly CancellationTokenSource _shutdown = new();
@@ -32,7 +32,7 @@ public partial class App : Application
     private volatile bool _modelBusy;  // the local model is working on the dictation (the GPU is free for it)
     private Session _session;          // which shortcut started this recording
 
-    private enum Session { Dictate, Rewrite, Command, Venom }
+    private enum Session { Dictate, Rewrite, Command, Venom, Write }
 
     // A voice action that can't be undone waits here until a tap of Ctrl + Shift + Space confirms it; the steps of the
     // command after it run once it is done.
@@ -138,8 +138,9 @@ public partial class App : Application
                 _commandHook.Start();
             }
 
-            // Ctrl + Alt, tapped with text selected: the glass rewrite. Ctrl + Alt + any key still reaches the app.
-            if (_settings.RewriteSelection)
+            // Ctrl + Alt, tapped with text selected: the glass rewrite. Held while you talk: write for me (App.Write.cs).
+            // Ctrl + Alt + any key still reaches the app.
+            if (_settings.RewriteSelection || _settings.WriteForMe)
             {
                 var venomCombo = new AppSettings { HotkeyCtrl = true, HotkeyWin = false, HotkeyAlt = true, HotkeyShift = false, HotkeyKey = "" };
                 if (venomCombo.HotkeyLabel() == _settings.HotkeyLabel())
@@ -172,7 +173,7 @@ public partial class App : Application
     {
         if (kind == Session.Venom)
         {
-            if (action == HotkeyAction.Stop) _ = RewriteSelectedAsync();
+            OnVenomKey(action);
             return;
         }
         if (kind == Session.Command && ConfirmTap(action)) return;
@@ -265,6 +266,7 @@ public partial class App : Application
         _keyDownScreen = null;
         if (_talk is null) return;
         if (kind == Session.Rewrite && _talk.TranslatorOn) _talk.WarmModel();
+        if (kind == Session.Write) PrepareWrite();
         if (kind != Session.Command || !_talk.VoiceControlOn) return;
         _talk.WarmModel();
         var talk = _talk;
@@ -302,13 +304,19 @@ public partial class App : Application
 
             if (text.Length == 0)
             {
-                _pill.ShowMessage("Didn't catch that", ms: 1300);
+                if (kind == Session.Write) _writeHeardNothing = true; // a held Ctrl + Alt with nothing said: the rewrite
+                else _pill.ShowMessage("Didn't catch that", ms: 1300);
                 return;
             }
 
             if (kind == Session.Command)
             {
                 await RunCommandAsync(text, screen!);
+                return;
+            }
+            if (kind == Session.Write)
+            {
+                await WriteForMeAsync(text);
                 return;
             }
 
@@ -645,6 +653,8 @@ public partial class App : Application
             };
             // wback do "<command>": voice control from text, for scripts and tests. Same flow as Ctrl + Shift + Space.
             _talk.RunCommand = said => Dispatcher.InvokeAsync(() => RunCommandAsync(said, Task.Run(Desktop.Read))).Task.Unwrap();
+            // wback write "<request>": write for me from text, into the window in front. Same flow as holding Ctrl + Alt.
+            _talk.RunWrite = said => Dispatcher.InvokeAsync(() => WriteFromTextAsync(said)).Task.Unwrap();
             _pill!.TalkLevelSource = () => _talk.Level;
             _pill.CaptionSource = () => _talk.Caption;
             _pill.TalkClicked += () => _talk.StopAll();

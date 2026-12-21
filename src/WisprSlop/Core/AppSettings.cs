@@ -59,6 +59,22 @@ public sealed class AppSettings
     /// </summary>
     public bool RewriteSelection { get; set; } = true;
 
+    /// <summary>
+    /// Hold Ctrl + Alt and talk: the local model writes what you asked for (a reply, an email, a message) and types it
+    /// into the box you are in. Never presses Send. Off: holding Ctrl + Alt does nothing.
+    /// </summary>
+    public bool WriteForMe { get; set; } = true;
+
+    /// <summary>
+    /// Hold Ctrl + Alt and talk ("write for me"): may the local model read the text in the window in front, to use names
+    /// and what was said? "always" (the default, Ash's choice: no question), "ask" (each new app asks once) or "never".
+    /// Nothing leaves the PC either way.
+    /// </summary>
+    public string ReadWindow { get; set; } = "always";
+
+    /// <summary>Apps you said yes to (by their name, like "Slack"); delete one here to be asked again.</summary>
+    public List<string> ReadWindowApps { get; set; } = [];
+
     public static string Dir { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WisprSlop");
 
