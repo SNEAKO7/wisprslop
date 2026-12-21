@@ -20,7 +20,7 @@ The network is used once, to download the model.
 | Hold **Ctrl + Win**, talk, release | Dictate a prompt and type the Slop translator's developer-ready version of it (double-tap for hands-free, as above) |
 | Hold **Ctrl + Shift + Space**, say a command, release | Voice control: Wispr Slop does it on your PC (see below) |
 | Select text, tap **Ctrl + Alt** | Rewrite the selection as a clear prompt, under the glass |
-| Hold **Ctrl + Alt**, say what you want, release | Write for me: the local model writes it (a reply, a message, an email) and types it into your box. It can use the text on screen, like a name in a chat thread: each app or site asks once ("Tap Ctrl+Alt for yes"), and it never presses Send. Ctrl+Z takes it back |
+| Hold **Ctrl + Alt**, say what you want, release | Write for me: the local model writes it (a reply, a message, an email) and types it into your box. It uses the text on screen, like a name in a chat thread (read on your PC, nothing is sent anywhere; set `"ReadWindow": "ask"` or `"never"` in settings.json to change that), and it never presses Send. Ctrl+Z takes it back |
 | **Esc** | Cancel the current dictation |
 | Click the idle bar | Start hands-free dictation |
 

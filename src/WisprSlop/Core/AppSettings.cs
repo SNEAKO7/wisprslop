@@ -67,9 +67,10 @@ public sealed class AppSettings
 
     /// <summary>
     /// Hold Ctrl + Alt and talk ("write for me"): may the local model read the text in the window in front, to use names
-    /// and what was said? "ask" (each new app asks once), "always" or "never". Nothing leaves the PC either way.
+    /// and what was said? "always" (the default, Ash's choice: no question), "ask" (each new app asks once) or "never".
+    /// Nothing leaves the PC either way.
     /// </summary>
-    public string ReadWindow { get; set; } = "ask";
+    public string ReadWindow { get; set; } = "always";
 
     /// <summary>Apps you said yes to (by their name, like "Slack"); delete one here to be asked again.</summary>
     public List<string> ReadWindowApps { get; set; } = [];
