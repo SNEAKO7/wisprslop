@@ -1,0 +1,47 @@
+using WisprBack.Core;
+
+public class WindowContextTests
+{
+    [Fact]
+    public void KeepsTheNewestLinesAndDropsJunk()
+    {
+        var text = "Old message one\n\n  •  \nOld   message two\nPavan joined the channel\nWelcome Pavan!";
+        Assert.Equal("Pavan joined the channel\nWelcome Pavan!", WindowContext.Trim(text, maxChars: 40));
+    }
+
+    [Fact]
+    public void ShortTextIsKeptWhole() =>
+        Assert.Equal("Hi Ash\nLunch tomorrow?", WindowContext.Trim("Hi   Ash\r\n|\r\nLunch tomorrow?"));
+
+    [Fact]
+    public void NothingUsefulIsEmpty() => Assert.Equal("", WindowContext.Trim(" \n • \n"));
+
+    [Theory]
+    [InlineData("Here's your reply:\nCongratulations and welcome aboard, Pavan!", "Congratulations and welcome aboard, Pavan!")]
+    [InlineData("Sure! Here is the message: Thanks, see you at 5.", "Thanks, see you at 5.")]
+    [InlineData("Reply: \"Thanks, see you at 5.\"", "Thanks, see you at 5.")]
+    [InlineData("<think>hmm</think>\n“Sounds good to me.”", "Sounds good to me.")]
+    [InlineData("```\nSounds good.\n```", "Sounds good.")]
+    public void CleansTheModelsAnswer(string raw, string expected) =>
+        Assert.Equal(expected, WindowContext.CleanReply(raw, "say congrats"));
+
+    [Fact]
+    public void KeepsAReplyThatMentionsHereIsLater() =>
+        Assert.Equal("The file here is ready: report.pdf", WindowContext.CleanReply("The file here is ready: report.pdf", "x"));
+
+    [Fact]
+    public void EchoOfTheRequestIsNoAnswer() =>
+        Assert.Null(WindowContext.CleanReply("Say congrats to him.", "say congrats to him"));
+
+    [Fact]
+    public void EmptyAnswerIsNoAnswer() => Assert.Null(WindowContext.CleanReply("<think>...</think>  ", "x"));
+
+    [Theory]
+    [InlineData("never", "Slack", false)]
+    [InlineData("always", "Slack", true)]
+    [InlineData("ask", "slack", true)]
+    [InlineData("ask", "Gmail", null)]
+    [InlineData(null, "Gmail", null)]
+    public void DecidesWhetherToRead(string? setting, string app, bool? expected) =>
+        Assert.Equal(expected, WindowContext.MayRead(setting, app, ["Slack"]));
+}

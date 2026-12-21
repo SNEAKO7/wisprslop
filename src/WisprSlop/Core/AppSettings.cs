@@ -59,6 +59,15 @@ public sealed class AppSettings
     /// </summary>
     public bool RewriteSelection { get; set; } = true;
 
+    /// <summary>
+    /// Hold Ctrl + Alt and talk ("write for me"): may the local model read the text in the window in front, to use names
+    /// and what was said? "ask" (each new app asks once), "always" or "never". Nothing leaves the PC either way.
+    /// </summary>
+    public string ReadWindow { get; set; } = "ask";
+
+    /// <summary>Apps you said yes to (by their name, like "Slack"); delete one here to be asked again.</summary>
+    public List<string> ReadWindowApps { get; set; } = [];
+
     public static string Dir { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WisprSlop");
 
