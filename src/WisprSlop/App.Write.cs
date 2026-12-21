@@ -219,14 +219,14 @@ public partial class App
         var windowText = "";
         if (may == true)
         {
-            _pill!.ShowMessage($"Reading {shown}…", ms: 0);
+            _pill!.ShowMessage("Reading the screen (on this PC)…", ms: 0);
             var window = _writeWindow;
             try { windowText = await (_writeWindowText ?? Task.Run(() => Desktop.ReadTextAsync(window))).WaitAsync(TimeSpan.FromSeconds(4)); }
             catch (Exception ex) { Log.Error("Write for me: reading the window failed", ex); }
         }
         _writeWindowText = null;
 
-        _pill!.ShowMessage("Writing…", ms: 0);
+        _pill!.ShowMessage("Writing with the local model…", ms: 0);
         string? text;
         _modelBusy = true;
         try { text = await _talk.WriteForMeAsync(said, windowText, shown, TimeSpan.FromSeconds(15)); }
@@ -258,7 +258,7 @@ public partial class App
             return text;
         }
         await TextInjector.InsertAsync(text, _settings);
-        _pill.ShowMessage(windowText.Length > 0 ? $"Written using {shown} · Ctrl+Z takes it back" : "Written · Ctrl+Z takes it back", ms: 5000);
+        _pill.ShowMessage(windowText.Length > 0 ? "Written from what's on screen (local model) · Ctrl+Z takes it back" : "Written by the local model · Ctrl+Z takes it back", ms: 5000);
         Log.Info($"Write for me typed {text.Length} chars into {_writeKey} ({windowText.Length} chars of window text)");
         return text;
     }
