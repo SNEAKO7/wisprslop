@@ -55,6 +55,79 @@ public static class SelectedText
         return null;
     }
 
+    /// <summary>
+    /// The selection, or when nothing is selected, the whole text of the box you are typing in, selected so the rewrite
+    /// replaces all of it (you typed a prompt and tapped Ctrl + Alt without selecting it). Null with the reason in the log.
+    /// Call off the UI thread; it never throws.
+    /// </summary>
+    public static Selection? ReadOrSelectAll()
+    {
+        var why = "";
+        for (var i = 0; i < 2; i++)
+        {
+            if (i > 0) Thread.Sleep(80);
+            if (ReadOnce(out why) is { } selection) return selection;
+            if (i == 0) TypingTarget.LeaveMenu();
+        }
+        if (!SelectWhole(out var reason))
+        {
+            Log.Info($"No text to rewrite: {why}; {reason}");
+            return null;
+        }
+        return Read();
+    }
+
+    /// <summary>Selects all the text of the focused box when nothing is selected in it and it holds a prompt.</summary>
+    private static bool SelectWhole(out string why)
+    {
+        why = "";
+        try
+        {
+            if (FocusedText() is not { } found)
+            {
+                why = "no text box has the focus";
+                return false;
+            }
+            var selected = string.Concat(found.Pattern.GetSelection().Select(r => r.GetText(MaxChars + 1))).Trim();
+            if (selected.Length > 0)
+            {
+                why = "a few words are selected, so that selection is what you meant"; // too short, but respect it
+                return false;
+            }
+            var all = found.Pattern.DocumentRange;
+            var text = all.GetText(MaxChars + 1).Trim();
+            if (text.Length < MinChars || text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length < MinWords)
+            {
+                why = $"the box holds {text.Length} characters, too little to rewrite";
+                return false;
+            }
+            if (text.Length > MaxChars)
+            {
+                why = "the box holds too much text; select the part to rewrite";
+                return false;
+            }
+            try { all.Select(); } catch { /* some apps refuse; Ctrl+A below */ }
+            Thread.Sleep(40);
+            var now = string.Concat(found.Pattern.GetSelection().Select(r => r.GetText(MaxChars + 1))).Trim();
+            if (Squash(now) != Squash(text))
+            {
+                // The app ignores UI Automation's select: Ctrl + A, tagged so our own shortcuts don't react to it.
+                Native.SendKey(Native.VK_CONTROL, keyUp: false);
+                Native.SendKey(0x41, keyUp: false);
+                Native.SendKey(0x41, keyUp: true);
+                Native.SendKey(Native.VK_CONTROL, keyUp: true);
+                Thread.Sleep(60);
+            }
+            Log.Info($"Nothing was selected: rewriting the whole box ({text.Length} characters)");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            why = ex.Message;
+            return false;
+        }
+    }
+
     private static Selection? ReadOnce(out string why)
     {
         why = "";
