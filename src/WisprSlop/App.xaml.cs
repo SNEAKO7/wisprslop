@@ -304,7 +304,8 @@ public partial class App : Application
 
             if (text.Length == 0)
             {
-                _pill.ShowMessage("Didn't catch that", ms: 1300);
+                if (kind == Session.Write) _writeHeardNothing = true; // a held Ctrl + Alt with nothing said: the rewrite
+                else _pill.ShowMessage("Didn't catch that", ms: 1300);
                 return;
             }
 

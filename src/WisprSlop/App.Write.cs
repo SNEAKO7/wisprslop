@@ -14,13 +14,15 @@ namespace WisprSlop;
 /// </summary>
 public partial class App
 {
-    private const int HoldToWriteMs = 400;   // held this long, Ctrl + Alt starts listening instead of rewriting
-    private const int ShortestWriteMs = 900; // let go sooner after it started listening: it was a slow tap, so rewrite
+    private const int HoldToWriteMs = 600;    // held this long, Ctrl + Alt shows it is listening
+    private const int ShortestWriteMs = 1500; // let go sooner than this after the keys went down: a slow tap, so rewrite
     private const int AskSeconds = 6;
 
     private DispatcherTimer? _holdTimer;
     private bool _venomHeld;
     private bool _quietMic;                       // the mic opened at key-down, before we know it is a hold
+    private bool _writeHeardNothing;              // the last write-for-me recording had no request in it
+    private DateTime _venomDownAt;
     private bool _swallowVenomRelease;            // this press answered "read this window?"
     private TaskCompletionSource<bool>? _readAsk; // waiting for that answer
     private DateTime _writeStarted;
@@ -41,6 +43,7 @@ public partial class App
                     return;
                 }
                 _venomHeld = true;
+                _venomDownAt = DateTime.UtcNow;
                 if (!_settings.WriteForMe) return;
                 // Listen from the moment the keys go down, so the first word isn't cut off, but only show it once the
                 // keys are held: a tap is the rewrite and should look exactly as before.
@@ -65,9 +68,10 @@ public partial class App
                 DropQuietMic();
                 if (WriteRecording)
                 {
-                    if (DateTime.UtcNow - _writeStarted >= TimeSpan.FromMilliseconds(ShortestWriteMs))
+                    if (_writeStarted == DateTime.MinValue
+                        || DateTime.UtcNow - _venomDownAt >= TimeSpan.FromMilliseconds(ShortestWriteMs))
                     {
-                        _ = FinishAsync();
+                        _ = FinishWriteAsync();
                         return;
                     }
                     CancelRecording();
@@ -111,6 +115,23 @@ public partial class App
         _pill!.ShowRecording(handsFree);
         Prepare(Session.Write);
     }
+
+    /// <summary>
+    /// The held Ctrl + Alt is written up; but when nothing was asked (silence, a cough, Whisper's "Thank you." from
+    /// room noise) and text is selected, you meant the glass rewrite: that runs instead, never the writer.
+    /// </summary>
+    private async Task FinishWriteAsync()
+    {
+        _writeHeardNothing = false;
+        await FinishAsync();
+        if (!_writeHeardNothing) return;
+        _writeHeardNothing = false;
+        if (_settings.RewriteSelection) await RewriteSelectedAsync();
+    }
+
+    /// <summary>A request is at least two real words; "thanks", "um okay" or nothing is not one.</summary>
+    private static bool NoRequest(string said) =>
+        WisprBack.Core.VoiceRules.IsNoise(said) || said.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 2;
 
     private bool WriteRecording => _session == Session.Write && _audio.IsRecording;
 
@@ -156,6 +177,13 @@ public partial class App
     /// <returns>The text it typed or copied, or the line the pill shows when it wrote nothing.</returns>
     private async Task<string> WriteForMeAsync(string said)
     {
+        if (NoRequest(said))
+        {
+            Log.Info($"Write for me: no request in “{said}”, nothing written");
+            _writeHeardNothing = true;
+            _pill!.ShowIdle();
+            return "Didn't catch a request";
+        }
         if (_talk is not { RewriterAvailable: true })
         {
             _pill!.ShowMessage("The writing model isn't installed · run install.ps1", isError: true);
