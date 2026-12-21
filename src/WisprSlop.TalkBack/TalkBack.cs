@@ -194,6 +194,10 @@ public sealed class TalkBack : IDisposable
         return (prompt, better.Length > 0 ? "Better words: " + better : "");
     }
 
+    /// <summary>"Write for me": the text to type for what was said, using the window's text; null when there is none.</summary>
+    public Task<string?> WriteForMeAsync(string said, string windowText, string app, TimeSpan limit) =>
+        _rewriter?.WriteForMeAsync(said, windowText, app, limit) ?? Task.FromResult<string?>(null);
+
     /// <summary>The local model is installed, so a rewrite can run.</summary>
     public bool RewriterAvailable => _rewriter?.Available == true;
 

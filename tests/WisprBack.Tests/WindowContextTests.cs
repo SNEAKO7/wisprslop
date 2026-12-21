@@ -44,4 +44,13 @@ public class WindowContextTests
     [InlineData(null, "Gmail", null)]
     public void DecidesWhetherToRead(string? setting, string app, bool? expected) =>
         Assert.Equal(expected, WindowContext.MayRead(setting, app, ["Slack"]));
+
+    [Theory]
+    [InlineData("slack", "general - Slack", false, "", "slack")]
+    [InlineData("chrome", "Inbox (3) - me@x.com - Gmail - Google Chrome", true, "", "chrome: Gmail")]
+    [InlineData("chrome", "Claude - Google Chrome", true, "", "chrome: Claude")]
+    [InlineData("msedge", "Anything - Microsoft Edge", true, "youtube", "youtube")]
+    [InlineData("chrome", "Google Chrome", true, "", "chrome")]
+    public void AYesCoversAnAppOrOneSite(string app, string title, bool browser, string site, string expected) =>
+        Assert.Equal(expected, WindowContext.PermissionKey(app, title, browser, site));
 }

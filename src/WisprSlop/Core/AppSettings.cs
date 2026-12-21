@@ -60,6 +60,12 @@ public sealed class AppSettings
     public bool RewriteSelection { get; set; } = true;
 
     /// <summary>
+    /// Hold Ctrl + Alt and talk: the local model writes what you asked for (a reply, an email, a message) and types it
+    /// into the box you are in. Never presses Send. Off: holding Ctrl + Alt does nothing.
+    /// </summary>
+    public bool WriteForMe { get; set; } = true;
+
+    /// <summary>
     /// Hold Ctrl + Alt and talk ("write for me"): may the local model read the text in the window in front, to use names
     /// and what was said? "ask" (each new app asks once), "always" or "never". Nothing leaves the PC either way.
     /// </summary>

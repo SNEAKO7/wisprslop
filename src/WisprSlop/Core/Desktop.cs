@@ -516,6 +516,12 @@ public static partial class Desktop
 
     private static bool IsBrowser(string app) => BrowserApps.Contains(app);
 
+    /// <summary>Whether the app (its process name) is a web browser.</summary>
+    public static bool IsBrowserApp(string app) => IsBrowser(app);
+
+    /// <summary>All the text you can see in a window, one line per line (Windows OCR, on this PC); "" when none.</summary>
+    public static Task<string> ReadTextAsync(IntPtr window) => OcrAsync(CaptureWindow(window));
+
     // The page before the last navigate (its window and address), so SettleAsync can tell when the new one is there.
     private static (IntPtr Window, string Url) _navigatedFrom;
 

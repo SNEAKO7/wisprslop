@@ -63,6 +63,19 @@ public static partial class WindowContext
         return allowedApps.Any(a => string.Equals(a, app, StringComparison.OrdinalIgnoreCase)) ? true : null;
     }
 
+    /// <summary>
+    /// What a yes to "read this window?" covers: the app (its process name), or for a browser the site in its title,
+    /// so a yes for Gmail is not a yes for every web page. "Inbox (3) - me@x.com - Gmail - Google Chrome" is "Gmail".
+    /// </summary>
+    public static string PermissionKey(string app, string title, bool isBrowser, string site = "")
+    {
+        if (!isBrowser) return app;
+        if (site.Length > 0) return site;
+        var parts = title.Split(" - ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (parts.Count < 2) return app; // only the browser's own name
+        return $"{app}: {parts[^2]}";    // the part before the browser's name: the site
+    }
+
     private static string Normal(string s) => Words().Replace(s, " ").Trim();
 
     [GeneratedRegex(@"[ \t\u00A0]+")]
