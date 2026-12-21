@@ -22,6 +22,7 @@ public partial class App
     private bool _venomHeld;
     private bool _quietMic;                       // the mic opened at key-down, before we know it is a hold
     private bool _writeHeardNothing;              // the last write-for-me recording had no request in it
+    private string? _writeSpoken;                 // ...but it had words: a prompt said aloud, not a request to write
     private DateTime _venomDownAt;
     private bool _swallowVenomRelease;            // this press answered "read this window?"
     private TaskCompletionSource<bool>? _readAsk; // waiting for that answer
@@ -123,16 +124,45 @@ public partial class App
     private async Task FinishWriteAsync()
     {
         _writeHeardNothing = false;
+        _writeSpoken = null;
         await FinishAsync();
         if (!_writeHeardNothing) return;
         _writeHeardNothing = false;
-        // Only with text selected: otherwise the rewrite's "select the text first" would just confuse.
+        var spoken = _writeSpoken;
+        _writeSpoken = null;
+        // You held Ctrl + Alt and said your prompt ("we're not trying to use heavy models, because..."): it goes in as
+        // you said it, then the slime swallows the box and gives back the rewritten prompt, as for a typed one.
+        // Text you selected wins: then what was heard (maybe room noise) is never typed over it.
+        SelectedText.Selection? picked = null;
+        if (_settings.RewriteSelection)
+            try { picked = await Task.Run(SelectedText.Read).WaitAsync(TimeSpan.FromSeconds(2)); }
+            catch (TimeoutException) { }
+        if (picked is not null)
+        {
+            await RewriteSelectionAsync(picked);
+            return;
+        }
+        if (spoken is not null && _settings.RewriteSelection)
+        {
+            var (canType, _) = await Task.Run(TypingTarget.Restore);
+            if (!canType || Native.GetForegroundWindow() != _writeWindow)
+            {
+                Clipboard.SetText(spoken);
+                Log.Info("Spoken prompt: no text box in front, copied instead");
+                _pill!.ShowMessage("No text box found · your words are copied, paste them with Ctrl+V", ms: 6000);
+                return;
+            }
+            await TextInjector.InsertAsync(spoken, _settings);
+            Log.Info($"Spoken prompt: typed {spoken.Length} chars, rewriting the box");
+            await Task.Delay(150); // let the app draw it before it is read back
+        }
         SelectedText.Selection? selection = null;
         if (_settings.RewriteSelection)
             try { selection = await Task.Run(SelectedText.ReadOrSelectAll).WaitAsync(TimeSpan.FromSeconds(3)); }
             catch (TimeoutException) { }
         if (selection is not null) await RewriteSelectionAsync(selection);
-        else _pill!.ShowMessage("Didn't catch a request · nothing was typed", ms: 2500);
+        else if (spoken is null) _pill!.ShowMessage("Didn't catch a request · nothing was typed", ms: 2500);
+        else _pill!.ShowMessage("Typed as you said it · couldn't rewrite this box", ms: 3500);
     }
 
     /// <summary>A request is at least two real words; "thanks", "um okay" or nothing is not one.</summary>
@@ -233,8 +263,9 @@ public partial class App
         finally { _modelBusy = false; }
         if (text is null)
         {
-            // Room noise heard as words gives the writer nothing to work with: with text selected, the rewrite runs.
+            // Not a request to write (a prompt said aloud, or room noise heard as words): typed and rewritten instead.
             _writeHeardNothing = true;
+            _writeSpoken = said;
             _pill.ShowMessage("Couldn't write that · nothing was typed", isError: true, ms: 3500);
             return "Couldn't write that";
         }
