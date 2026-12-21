@@ -129,7 +129,7 @@ public partial class App
         // Only with text selected: otherwise the rewrite's "select the text first" would just confuse.
         SelectedText.Selection? selection = null;
         if (_settings.RewriteSelection)
-            try { selection = await Task.Run(SelectedText.Read).WaitAsync(TimeSpan.FromSeconds(2)); }
+            try { selection = await Task.Run(SelectedText.ReadOrSelectAll).WaitAsync(TimeSpan.FromSeconds(3)); }
             catch (TimeoutException) { }
         if (selection is not null) await RewriteSelectionAsync(selection);
         else _pill!.ShowMessage("Didn't catch a request · nothing was typed", ms: 2500);

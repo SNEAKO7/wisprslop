@@ -389,7 +389,7 @@ public partial class App : Application
             return;
         }
         SelectedText.Selection? selection;
-        try { selection = await Task.Run(SelectedText.Read).WaitAsync(TimeSpan.FromSeconds(2)); }
+        try { selection = await Task.Run(SelectedText.ReadOrSelectAll).WaitAsync(TimeSpan.FromSeconds(3)); }
         catch (TimeoutException) // a hung app
         {
             Log.Info("No selection to rewrite: the app in front didn't answer in time");
@@ -397,7 +397,7 @@ public partial class App : Application
         }
         if (selection is null)
         {
-            _pill!.ShowMessage("Select the text to rewrite first (3 words or more), then tap Ctrl+Alt", ms: 3000);
+            _pill!.ShowMessage("Click in the box with your text (3 words or more), then tap Ctrl+Alt", ms: 3000);
             return;
         }
         await RewriteSelectionAsync(selection);
