@@ -362,7 +362,7 @@ public partial class App : Application
         if (_talk is null || !_talk.TranslatorOn)
             return (said, _talk is null ? "Slop translator isn't running · typed as said" : "Slop translator is off · typed as said");
 
-        _pill!.ShowMessage("Rewriting for Claude…", ms: 0);
+        _pill!.ShowMessage("Rewriting with the local model…", ms: 0);
         _modelBusy = true; // the local model waits while dictation is active
         try
         {
