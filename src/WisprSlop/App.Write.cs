@@ -245,6 +245,7 @@ public partial class App
         if (Native.GetForegroundWindow() != _writeWindow)
         {
             Clipboard.SetText(text);
+            Log.Info($"Write for me: the window changed, copied {text.Length} chars instead of typing");
             _pill.ShowMessage("The window changed · the text is copied, paste it with Ctrl+V", ms: 6000);
             return text;
         }
@@ -252,6 +253,7 @@ public partial class App
         if (!canType)
         {
             Clipboard.SetText(text);
+            Log.Info($"Write for me: no text box found, copied {text.Length} chars instead of typing");
             _pill.ShowMessage("No text box found · the text is copied, paste it with Ctrl+V", ms: 6000);
             return text;
         }
