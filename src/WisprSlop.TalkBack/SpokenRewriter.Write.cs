@@ -22,6 +22,12 @@ public sealed partial class SpokenRewriter
         4. If they reply to someone, answer the newest message that fits, which is near the end of the window text.
         5. Match the place: short and casual for chat, a greeting and a sign-off for email only when it is an email. Keep it short unless they ask for long.
         6. Write in the language of the request, unless they ask for another one.
+        7. If a line says who they mean, call that person by that name.
+        """;
+
+    private const string FinderPrompt =
+        """
+        Read the window text and answer one question: which person does the user mean? Answer with ONLY that person's name, exactly as written in the window text. If you can't tell, answer: none
         """;
 
     /// <summary>
@@ -44,9 +50,18 @@ public sealed partial class SpokenRewriter
             while (BusySafe()) await Task.Delay(50, cts.Token).ConfigureAwait(false);
 
             var window = WindowContext.Trim(windowText);
+            // "Congrats to the new guy": the small model often misses who that is when it also has to write, so it is
+            // asked that alone first, and only a name that really is on screen is used.
+            string? person = null;
+            if (window.Length > 0 && WindowContext.PersonReference(said) is { } who)
+            {
+                person = await FindPersonAsync(who, said, window, cts.Token).ConfigureAwait(false);
+                Log.Info($"Write for me: “{who}” is {person ?? "not found on screen"} ({sw.ElapsedMilliseconds} ms)");
+            }
             var user = new StringBuilder();
             user.Append("App: ").Append(app.Length > 0 ? app : "unknown").Append('\n');
             user.Append(window.Length > 0 ? "Window text (newest at the end):\n<<<\n" + window + "\n>>>\n" : "Window text: (not available)\n");
+            if (person is not null) user.Append("They mean: ").Append(person).Append('\n');
             user.Append("They said: ").Append(said);
             var body = new JsonObject
             {
@@ -84,5 +99,28 @@ public sealed partial class SpokenRewriter
             Interlocked.Decrement(ref _inFlight);
             Touch();
         }
+    }
+
+    private async Task<string?> FindPersonAsync(string who, string said, string window, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["messages"] = new JsonArray
+            {
+                new JsonObject { ["role"] = "system", ["content"] = FinderPrompt },
+                new JsonObject
+                {
+                    ["role"] = "user",
+                    ["content"] = $"Window text (newest at the end):\n<<<\n{window}\n>>>\nThe user said: {said}\nWho is “{who}”? Name only:",
+                },
+            },
+            ["temperature"] = 0, ["top_k"] = 1, ["cache_prompt"] = true, ["max_tokens"] = 16,
+        };
+        using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        using var resp = await Http.PostAsync($"http://127.0.0.1:{_port}/v1/chat/completions", content, ct).ConfigureAwait(false);
+        var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) return null;
+        var raw = JsonNode.Parse(json)?["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
+        return WindowContext.NameIn(raw, window);
     }
 }

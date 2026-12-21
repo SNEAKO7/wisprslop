@@ -76,7 +76,36 @@ public static partial class WindowContext
         return $"{app}: {parts[^2]}";    // the part before the browser's name: the site
     }
 
+    /// <summary>
+    /// The words in a request that point at a person without naming them ("the new guy", "him", "the sender"), or null.
+    /// The small model often misses who that is, so it is asked that alone first (see <see cref="NameIn"/>).
+    /// </summary>
+    public static string? PersonReference(string said)
+    {
+        var m = PersonWords().Match(said);
+        return m.Success ? m.Value.Trim() : null;
+    }
+
+    /// <summary>
+    /// The name the model gave for that person, when it really is in the window text (as a whole word); else null.
+    /// Keeps the model from making up a name.
+    /// </summary>
+    public static string? NameIn(string? answer, string window)
+    {
+        if (answer is null) return null;
+        var name = Think().Replace(answer, " ").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault() ?? "";
+        name = name.Trim().Trim('"', '“', '”', '\'', '.', ',', '!', ':', '*').Trim();
+        if (name.Length < 2 || name.Length > 40 || name.Split(' ').Length > 4) return null;
+        if (name.Equals("none", StringComparison.OrdinalIgnoreCase) || name.Equals("unknown", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!name.Any(char.IsUpper)) return null; // a name, not "the new guy"
+        return Regex.IsMatch(window, @"(?<![\p{L}\p{N}])" + Regex.Escape(name) + @"(?![\p{L}\p{N}])") ? name : null;
+    }
+
     private static string Normal(string s) => Words().Replace(s, " ").Trim();
+
+    [GeneratedRegex(@"\b(?:(?:the|this|that|our) (?:new |other |last )?(?:guy|girl|person|man|woman|hire|joiner|member|colleague|teammate|intern|sender|recruiter|customer|client)|him|her|he|she|them)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PersonWords();
 
     [GeneratedRegex(@"[ \t\u00A0]+")]
     private static partial Regex Spaces();

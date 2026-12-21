@@ -53,4 +53,27 @@ public class WindowContextTests
     [InlineData("chrome", "Google Chrome", true, "", "chrome")]
     public void AYesCoversAnAppOrOneSite(string app, string title, bool browser, string site, string expected) =>
         Assert.Equal(expected, WindowContext.PermissionKey(app, title, browser, site));
+
+    [Theory]
+    [InlineData("say congrats to the new guy, take his name from the chat", "the new guy")]
+    [InlineData("reply to him and say thanks", "him")]
+    [InlineData("tell the sender I'll call tomorrow", "the sender")]
+    [InlineData("write a short message saying I'll be late", null)]
+    [InlineData("thank the team for the help", null)]
+    public void FindsWordsThatPointAtAPerson(string said, string? expected) =>
+        Assert.Equal(expected, WindowContext.PersonReference(said));
+
+    private const string Chat = "Priya: Hey team, Pavan joined us today as a backend engineer!\nRahul: Welcome Pavan!";
+
+    [Theory]
+    [InlineData("Pavan", "Pavan")]
+    [InlineData("\"Pavan.\"", "Pavan")]
+    [InlineData("<think>new guy is</think>\nPavan", "Pavan")]
+    [InlineData("none", null)]
+    [InlineData("Arjun", null)]          // not in the window: made up
+    [InlineData("Pav", null)]            // only part of a word
+    [InlineData("the new guy", null)]
+    [InlineData("The new backend engineer who joined today is called", null)]
+    public void TakesOnlyANameThatIsOnScreen(string answer, string? expected) =>
+        Assert.Equal(expected, WindowContext.NameIn(answer, Chat));
 }
