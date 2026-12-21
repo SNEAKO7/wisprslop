@@ -137,12 +137,29 @@ public partial class App
             : null;
     }
 
-    private async Task WriteForMeAsync(string said)
+    /// <summary>wback write "<request>": the same flow from text, on the window in front, for scripts and tests.</summary>
+    private async Task<string> WriteFromTextAsync(string said)
+    {
+        if (!_ready || _processing || _audio.IsRecording) return "Busy · try again in a moment";
+        _processing = true;
+        try
+        {
+            PrepareWrite();
+            return await WriteForMeAsync(said);
+        }
+        finally
+        {
+            _processing = false;
+        }
+    }
+
+    /// <returns>The text it typed or copied, or the line the pill shows when it wrote nothing.</returns>
+    private async Task<string> WriteForMeAsync(string said)
     {
         if (_talk is not { RewriterAvailable: true })
         {
             _pill!.ShowMessage("The writing model isn't installed · run install.ps1", isError: true);
-            return;
+            return "The writing model isn't installed";
         }
         var shown = _writeKey.Contains(": ") ? _writeKey[(_writeKey.IndexOf(": ", StringComparison.Ordinal) + 2)..] : _writeKey;
         if (shown.Length == 0) shown = "this window";
@@ -183,7 +200,7 @@ public partial class App
         if (text is null)
         {
             _pill.ShowMessage("Couldn't write that · nothing was typed", isError: true, ms: 3500);
-            return;
+            return "Couldn't write that";
         }
 
         _lastText = text;
@@ -193,16 +210,18 @@ public partial class App
         {
             Clipboard.SetText(text);
             _pill.ShowMessage("The window changed · the text is copied, paste it with Ctrl+V", ms: 6000);
-            return;
+            return text;
         }
         var (canType, _) = await Task.Run(TypingTarget.Restore);
         if (!canType)
         {
             Clipboard.SetText(text);
             _pill.ShowMessage("No text box found · the text is copied, paste it with Ctrl+V", ms: 6000);
-            return;
+            return text;
         }
         await TextInjector.InsertAsync(text, _settings);
         _pill.ShowMessage(windowText.Length > 0 ? $"Written using {shown} · Ctrl+Z takes it back" : "Written · Ctrl+Z takes it back", ms: 5000);
+        Log.Info($"Write for me typed {text.Length} chars into {_writeKey} ({windowText.Length} chars of window text)");
+        return text;
     }
 }

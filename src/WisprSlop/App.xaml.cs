@@ -652,6 +652,8 @@ public partial class App : Application
             };
             // wback do "<command>": voice control from text, for scripts and tests. Same flow as Ctrl + Shift + Space.
             _talk.RunCommand = said => Dispatcher.InvokeAsync(() => RunCommandAsync(said, Task.Run(Desktop.Read))).Task.Unwrap();
+            // wback write "<request>": write for me from text, into the window in front. Same flow as holding Ctrl + Alt.
+            _talk.RunWrite = said => Dispatcher.InvokeAsync(() => WriteFromTextAsync(said)).Task.Unwrap();
             _pill!.TalkLevelSource = () => _talk.Level;
             _pill.CaptionSource = () => _talk.Caption;
             _pill.TalkClicked += () => _talk.StopAll();

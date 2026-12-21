@@ -146,6 +146,8 @@ public sealed class TalkBack : IDisposable
     {
         if (Str(msg, "cmd") == "do")
             return RunCommand is { } run ? run(Str(msg, "text")) : Task.FromResult("voice control isn't ready");
+        if (Str(msg, "cmd") == "write")
+            return RunWrite is { } write ? write(Str(msg, "text")) : Task.FromResult("write for me isn't ready");
         if (Str(msg, "cmd") != "translate") return null;
         if (!_settings.TranslatePrompts || _rewriter is not { } rw) return Task.FromResult(""); // switched off: no rewrite
         return Translate(rw, Str(msg, "text"));
@@ -367,6 +369,9 @@ public sealed class TalkBack : IDisposable
 
     /// <summary>Runs a voice command given as text (wback do), on the host's voice control; returns its result line.</summary>
     public Func<string, Task<string>>? RunCommand { get; set; }
+
+    /// <summary>wback write: the app's write-for-me flow for the window in front (set by the app).</summary>
+    public Func<string, Task<string>>? RunWrite { get; set; }
 
     /// <summary>The Voice control switch at the top of the menu.</summary>
     public bool VoiceControlOn => _settings.VoiceControl;
