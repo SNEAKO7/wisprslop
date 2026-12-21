@@ -117,7 +117,7 @@ public partial class App
     }
 
     /// <summary>
-    /// The held Ctrl + Alt is written up; but when nothing was asked (silence, a cough, Whisper's "Thank you." from
+    /// The held Ctrl + Alt is written up; but when nothing was asked, or the writer had no usable answer (silence, a cough, Whisper's "Thank you." from
     /// room noise) and text is selected, you meant the glass rewrite: that runs instead, never the writer.
     /// </summary>
     private async Task FinishWriteAsync()
@@ -126,7 +126,13 @@ public partial class App
         await FinishAsync();
         if (!_writeHeardNothing) return;
         _writeHeardNothing = false;
-        if (_settings.RewriteSelection) await RewriteSelectedAsync();
+        // Only with text selected: otherwise the rewrite's "select the text first" would just confuse.
+        SelectedText.Selection? selection = null;
+        if (_settings.RewriteSelection)
+            try { selection = await Task.Run(SelectedText.Read).WaitAsync(TimeSpan.FromSeconds(2)); }
+            catch (TimeoutException) { }
+        if (selection is not null) await RewriteSelectionAsync(selection);
+        else _pill!.ShowMessage("Didn't catch a request · nothing was typed", ms: 2500);
     }
 
     /// <summary>A request is at least two real words; "thanks", "um okay" or nothing is not one.</summary>
@@ -227,6 +233,8 @@ public partial class App
         finally { _modelBusy = false; }
         if (text is null)
         {
+            // Room noise heard as words gives the writer nothing to work with: with text selected, the rewrite runs.
+            _writeHeardNothing = true;
             _pill.ShowMessage("Couldn't write that · nothing was typed", isError: true, ms: 3500);
             return "Couldn't write that";
         }
