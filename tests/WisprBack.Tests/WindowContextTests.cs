@@ -76,4 +76,19 @@ public class WindowContextTests
     [InlineData("The new backend engineer who joined today is called", null)]
     public void TakesOnlyANameThatIsOnScreen(string answer, string? expected) =>
         Assert.Equal(expected, WindowContext.NameIn(answer, Chat));
+
+    [Fact]
+    public void ARetoldChatIsACopy() =>
+        Assert.True(WindowContext.CopiesWindow("Hey team, Pavan joined us today as a backend engineer! Welcome Pavan!", Chat));
+
+    [Fact]
+    public void AReplyThatNamesSomeoneIsNoCopy() =>
+        Assert.False(WindowContext.CopiesWindow("Hey Pavan, congrats on joining us today as a backend engineer!", Chat));
+
+    [Theory]
+    [InlineData("Priya", "the new guy", true)]   // she only wrote a message
+    [InlineData("Pavan", "the new guy", false)]  // the message is about him
+    [InlineData("Priya", "her", false)]          // "reply to her" may well mean who wrote it
+    public void TheNewPersonIsNotJustWhoWrote(string name, string reference, bool expected) =>
+        Assert.Equal(expected, WindowContext.OnlyAuthor(name, reference, Chat));
 }

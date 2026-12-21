@@ -63,22 +63,16 @@ public sealed partial class SpokenRewriter
             user.Append(window.Length > 0 ? "Window text (newest at the end):\n<<<\n" + window + "\n>>>\n" : "Window text: (not available)\n");
             if (person is not null) user.Append("They mean: ").Append(person).Append('\n');
             user.Append("They said: ").Append(said);
-            var body = new JsonObject
-            {
-                ["messages"] = new JsonArray
-                {
-                    new JsonObject { ["role"] = "system", ["content"] = WriterPrompt },
-                    new JsonObject { ["role"] = "user", ["content"] = user.ToString() },
-                },
-                ["temperature"] = 0.3, ["cache_prompt"] = true, ["max_tokens"] = 400,
-            };
-            using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-            using var resp = await Http.PostAsync($"http://127.0.0.1:{_port}/v1/chat/completions", content, cts.Token).ConfigureAwait(false);
-            var json = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"llama-server answered {(int)resp.StatusCode}: {Short(json)}");
-            var raw = JsonNode.Parse(json)?["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "";
-
+            // A small model sometimes retells the window instead of writing: then it gets one more try, told not to.
+            var raw = await WriteOnceAsync(user.ToString(), 0.3, cts.Token).ConfigureAwait(false);
             var text = WindowContext.CleanReply(raw, said);
+            if (text is not null && window.Length > 0 && WindowContext.CopiesWindow(text, window))
+            {
+                Log.Info($"Write for me: the answer copied the window, trying once more: \"{Short(text)}\"");
+                raw = await WriteOnceAsync(user + "\nWrite your own short text. Do not repeat the window text.", 0.6, cts.Token).ConfigureAwait(false);
+                text = WindowContext.CleanReply(raw, said);
+                if (text is not null && WindowContext.CopiesWindow(text, window)) text = null;
+            }
             Log.Info(text is null
                 ? $"Write for me rejected after {sw.ElapsedMilliseconds} ms: \"{Short(raw)}\""
                 : $"Write for me: {text.Length} chars in {sw.ElapsedMilliseconds} ms ({window.Length} chars of window text from {app})");
@@ -101,6 +95,24 @@ public sealed partial class SpokenRewriter
         }
     }
 
+    private async Task<string> WriteOnceAsync(string user, double temperature, CancellationToken ct)
+    {
+        var body = new JsonObject
+        {
+            ["messages"] = new JsonArray
+            {
+                new JsonObject { ["role"] = "system", ["content"] = WriterPrompt },
+                new JsonObject { ["role"] = "user", ["content"] = user },
+            },
+            ["temperature"] = temperature, ["cache_prompt"] = true, ["max_tokens"] = 400,
+        };
+        using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        using var resp = await Http.PostAsync($"http://127.0.0.1:{_port}/v1/chat/completions", content, ct).ConfigureAwait(false);
+        var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"llama-server answered {(int)resp.StatusCode}: {Short(json)}");
+        return JsonNode.Parse(json)?["choices"]?[0]?["message"]?["content"]?.GetValue<string>() ?? "";
+    }
+
     private async Task<string?> FindPersonAsync(string who, string said, string window, CancellationToken ct)
     {
         var body = new JsonObject
@@ -111,7 +123,7 @@ public sealed partial class SpokenRewriter
                 new JsonObject
                 {
                     ["role"] = "user",
-                    ["content"] = $"Window text (newest at the end):\n<<<\n{window}\n>>>\nThe user said: {said}\nWho is “{who}”? Name only:",
+                    ["content"] = $"Window text (newest at the end):\n<<<\n{window}\n>>>\nThe user said: {said}\nWho is “{who}”? (The person they mean, who may not be the one who wrote a message.) Name only:",
                 },
             },
             ["temperature"] = 0, ["top_k"] = 1, ["cache_prompt"] = true, ["max_tokens"] = 16,
@@ -121,6 +133,7 @@ public sealed partial class SpokenRewriter
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode) return null;
         var raw = JsonNode.Parse(json)?["choices"]?[0]?["message"]?["content"]?.GetValue<string>();
-        return WindowContext.NameIn(raw, window);
+        var name = WindowContext.NameIn(raw, window);
+        return name is not null && WindowContext.OnlyAuthor(name, who, window) ? null : name;
     }
 }

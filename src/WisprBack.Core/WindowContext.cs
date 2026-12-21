@@ -102,6 +102,37 @@ public static partial class WindowContext
         return Regex.IsMatch(window, @"(?<![\p{L}\p{N}])" + Regex.Escape(name) + @"(?![\p{L}\p{N}])") ? name : null;
     }
 
+    /// <summary>
+    /// True when a reply mostly retells the window: eight or more words in a row taken from it. A reply that quotes a
+    /// short bit (a name, a file, a date) is fine.
+    /// </summary>
+    public static bool CopiesWindow(string reply, string window)
+    {
+        var said = Normal(reply).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var seen = " " + Normal(window).ToLowerInvariant() + " ";
+        for (var i = 0; i + 8 <= said.Length; i++)
+            if (seen.Contains(" " + string.Join(' ', said, i, 8) + " ", StringComparison.Ordinal)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// "The new guy" is someone a message is about, not who wrote it: true when <paramref name="name"/> only appears in
+    /// the window as a line's author ("Priya: ...") and the reference is about someone new.
+    /// </summary>
+    public static bool OnlyAuthor(string name, string reference, string window)
+    {
+        if (!reference.Contains("new", StringComparison.OrdinalIgnoreCase)) return false;
+        var lines = window.Split('\n');
+        var asAuthor = lines.Any(l => l.TrimStart().StartsWith(name + ":", StringComparison.Ordinal));
+        var inText = lines.Any(l =>
+        {
+            var t = l.TrimStart();
+            if (t.StartsWith(name + ":", StringComparison.Ordinal)) t = t[(name.Length + 1)..];
+            return Regex.IsMatch(t, @"(?<![\p{L}\p{N}])" + Regex.Escape(name) + @"(?![\p{L}\p{N}])");
+        });
+        return asAuthor && !inText;
+    }
+
     private static string Normal(string s) => Words().Replace(s, " ").Trim();
 
     [GeneratedRegex(@"\b(?:(?:the|this|that|our) (?:new |other |last )?(?:guy|girl|person|man|woman|hire|joiner|member|colleague|teammate|intern|sender|recruiter|customer|client)|him|her|he|she|them)\b", RegexOptions.IgnoreCase)]
