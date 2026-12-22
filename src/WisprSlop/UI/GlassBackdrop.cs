@@ -21,7 +21,8 @@ internal sealed class GlassBackdrop : IDisposable
 {
     private const int MinGapMs = 15;     // fastest grab rate while the pill is moving (~60 Hz)
 
-    private readonly int _maxW, _maxH, _margin, _capW, _capH, _blur;
+    private readonly int _maxW, _maxH, _margin, _capW, _capH;
+    private readonly double _scale;
     private readonly Dispatcher _ui;
     private readonly Action<double> _onFrame;
     private readonly Action _present;
@@ -57,7 +58,7 @@ internal sealed class GlassBackdrop : IDisposable
         _maxW = maxWidth;
         _maxH = maxHeight;
         _margin = (int)Math.Ceiling(8 * scale);
-        _blur = Math.Max(1, (int)Math.Round(2 * scale));
+        _scale = scale;
         _capW = maxWidth + 2 * _margin;
         _capH = maxHeight + 2 * _margin;
         _ui = ui;
@@ -94,6 +95,12 @@ internal sealed class GlassBackdrop : IDisposable
         }
         if (changed) _wake.Set();
     }
+
+    /// <summary>
+    /// How strong the lens is at this height: 1 for the open pill, down to 0 for the idle bar. The full bend and blur on
+    /// something 8 DIPs high would only mix what is behind it into one flat, milky colour.
+    /// </summary>
+    public static double Strength(double heightDips) => Math.Clamp((heightDips - 8) / (30 - 8), 0, 1);
 
     private void Run()
     {
@@ -157,10 +164,11 @@ internal sealed class GlassBackdrop : IDisposable
             lum += 18 * (p & 0xFF) + 183 * ((p >> 8) & 0xFF) + 54 * ((p >> 16) & 0xFF); // Rec. 709 weights / 255
         }
 
+        var blur = Math.Max(1, (int)Math.Round((0.5 + 1.5 * Strength(h / _scale)) * _scale));
         for (var pass = 0; pass < 2; pass++)
         {
-            BlurH(_out, _tmp, w, h, _blur);
-            BlurV(_tmp, _out, w, h, _blur);
+            BlurH(_out, _tmp, w, h, blur);
+            BlurV(_tmp, _out, w, h, blur);
         }
 
         (_frameW, _frameH, _frameLum) = (w, h, lum / (w * h * 255.0 * 255.0));
@@ -184,12 +192,13 @@ internal sealed class GlassBackdrop : IDisposable
     private void BuildMap(int w, int h)
     {
         int cw = w + 2 * _margin, ch = h + 2 * _margin;
+        var bend = 0.35 + 0.65 * Strength(h / _scale);
         for (var j = 0; j < h; j++)
             for (var i = 0; i < w; i++)
             {
                 var n = j * _maxW + i;
-                var sx = Math.Clamp(i + _margin + _dx[n], 0, cw - 1);
-                var sy = Math.Clamp(j + _margin + _dy[n], 0, ch - 1);
+                var sx = Math.Clamp(i + _margin + (int)(bend * _dx[n]), 0, cw - 1);
+                var sy = Math.Clamp(j + _margin + (int)(bend * _dy[n]), 0, ch - 1);
                 _map[j * w + i] = sy * _capW + sx;
             }
         (_mapW, _mapH) = (w, h);
