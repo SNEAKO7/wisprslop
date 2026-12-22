@@ -53,6 +53,7 @@ public partial class PillWindow : Window
     private int _captionStart;    // where the shown part of the caption starts
     private bool _onDark;         // the backdrop is dark: white content and edges
     private bool _glassVisible = true;
+    private int _landing;         // counts looks, so a landing the pill has moved on from does nothing
     private GlassBackdrop? _backdrop;
     private IntPtr _hwnd;
     private IntPtr _monitor;      // monitor the pill is on
@@ -171,9 +172,10 @@ public partial class PillWindow : Window
         if (_state == State.Idle) ShowIdle();
     }
 
-    public void ShowIdle()
+    public void ShowIdle() => GoIdle(null);
+
+    private void GoIdle(Duration? over)
     {
-        Slime?.EndWait();
         _talking = false;
         if (_held is not null)
         {
@@ -188,12 +190,11 @@ public partial class PillWindow : Window
         Fade(Live, 0);
         Fade(Talk, 0);
         Fade(Label, 0);
-        Resize(40, 8, _showIdleBar ? 0.8 : 0);
+        Resize(40, 8, _showIdleBar ? 0.8 : 0, over);
     }
 
     public void ShowRecording(bool handsFree)
     {
-        Slime?.EndWait();
         _messageTimer.Stop();
         _state = handsFree ? State.HandsFree : State.Recording;
         HideHeld();
@@ -228,15 +229,44 @@ public partial class PillWindow : Window
         SetLive(true);
     }
 
-    /// <summary>The pill gives way to the slime once that is on screen; whatever the pill shows next brings it back.</summary>
+    /// <summary>The pill gives way to the slime once that covers it; whatever the pill shows next brings it back.</summary>
     private async Task BecomeSlimeAsync(VenomOverlay slime)
     {
         Fade(Live, 0);
-        var half = Pill.ActualWidth / 2 * VisualTreeHelper.GetDpi(this).DpiScaleX;
-        var shown = await slime.WaitAsync(CentreOnScreen(), half);
+        _landing++; // a landing under way turns back into the slime
+        var shown = await slime.WaitAsync(Shape(Pill.ActualWidth, Pill.ActualHeight));
         if (_state != State.Processing) return; // the words were quicker
         if (shown) Vanish();
         else ShowDots();
+    }
+
+    /// <summary>Where the pill is on screen at this size: centred, its bottom edge fixed.</summary>
+    private PillShape Shape(double width, double height)
+    {
+        var s = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var at = PointToScreen(new Point(ActualWidth / 2, ActualHeight - Pill.Margin.Bottom - height / 2));
+        return new PillShape(at, width / 2 * s, height / 2 * s);
+    }
+
+    /// <summary>
+    /// The slime has the pill's place: it flows into the shape the pill takes next, and only then does the pill show
+    /// itself, in that very shape, as the slime's glass fades off it.
+    /// </summary>
+    private async Task LandAsync(VenomOverlay slime, Task<bool> landed, double width, double height, double opacity, Action? then)
+    {
+        var turn = ++_landing;
+        Pill.BeginAnimation(OpacityProperty, null);
+        Pill.BeginAnimation(WidthProperty, null);
+        Pill.BeginAnimation(HeightProperty, null);
+        (Pill.Opacity, Pill.Width, Pill.Height) = (0, width, height);
+        _glassVisible = true; // its glass is ready by the time it shows
+        RefreshGlass();
+        if (!await landed || turn != _landing) return;
+        Pill.Opacity = opacity;
+        slime.Dissolve();
+        _glassVisible = opacity > 0;
+        RefreshGlass();
+        then?.Invoke();
     }
 
     /// <summary>
@@ -245,7 +275,6 @@ public partial class PillWindow : Window
     /// </summary>
     public void ShowMessage(string text, bool isError = false, int ms = 2600)
     {
-        Slime?.EndWait();
         _state = State.Message;
         HideHeld();
         SetLive(false);
@@ -279,6 +308,7 @@ public partial class PillWindow : Window
     /// </summary>
     public void Vanish()
     {
+        _landing++;
         _messageTimer.Stop();
         _state = State.Processing; // no hover hint while it is away
         HideHeld();
@@ -307,7 +337,6 @@ public partial class PillWindow : Window
 
     private void EnterTalking()
     {
-        Slime?.EndWait();
         _messageTimer.Stop();
         _state = State.Talking;
         HideHeld();
@@ -413,6 +442,14 @@ public partial class PillWindow : Window
 
     private void Resize(double width, double height, double opacity, Duration? over = null)
     {
+        // The talking card is no pill: the slime lands as the small pill, which then grows into the card.
+        var (w, h) = height > 34 ? (104.0, 34.0) : (width, height);
+        if (Slime is { } slime && slime.Land(Shape(w, h)) is { } landed)
+        {
+            _ = LandAsync(slime, landed, w, h, opacity, height > h ? () => Resize(width, height, opacity, over) : null);
+            return;
+        }
+        _landing++;
         var time = over ?? Anim;
         // Only the pill inside the fixed-size window animates; the window itself never moves or resizes.
         Pill.BeginAnimation(WidthProperty, Paced(new DoubleAnimation(width, time) { EasingFunction = Ease }));

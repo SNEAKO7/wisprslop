@@ -77,8 +77,7 @@ public partial class PillWindow
         if (_held is null) return;
         _held = _heldNote = null;
         if (_state is not (State.Held or State.HeldSmall)) return; // covered by something else, which goes on
-        ShowIdle();
-        Resize(40, 8, _showIdleBar ? 0.8 : 0, Dissolve);
+        GoIdle(Dissolve);
     }
 
     private void ReturnToHeld()
@@ -152,6 +151,7 @@ public partial class PillWindow
             _typing.Stop();
             return;
         }
+        if (Pill.ActualHeight < 40) _typingSince = DateTime.UtcNow; // the slime is still landing: wait for the card
         var fresh = text.Length - _typedFrom;
         var ms = Math.Min(TypeMsMax, fresh * 14.0);
         var share = Math.Min(1, (DateTime.UtcNow - _typingSince).TotalMilliseconds / Math.Max(1, ms));
