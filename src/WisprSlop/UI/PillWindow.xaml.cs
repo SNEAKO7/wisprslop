@@ -455,12 +455,16 @@ public partial class PillWindow : Window
         Pill.BeginAnimation(WidthProperty, Paced(new DoubleAnimation(width, time) { EasingFunction = Ease }));
         Pill.BeginAnimation(HeightProperty, Paced(new DoubleAnimation(height, time) { EasingFunction = Ease }));
         Pill.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(opacity, time) { EasingFunction = Ease }));
+        if (_state == State.Held) RevealHeld(); // not before the slime has landed and the card grows
         _glassVisible = opacity > 0;
         RefreshGlass();
     }
 
-    private void Fade(UIElement el, double to) =>
-        el.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(to, new Duration(TimeSpan.FromMilliseconds(140)))));
+    private void Fade(UIElement el, double to, int afterMs = 0) =>
+        el.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(to, new Duration(TimeSpan.FromMilliseconds(140)))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(afterMs),
+        }));
 
     /// <summary>Runs an animation at the refresh rate of the pill's monitor (WPF's default is 60 fps).</summary>
     private T Paced<T>(T timeline) where T : Timeline

@@ -101,19 +101,34 @@ public partial class PillWindow
         Held.Height = height;
         Held.Visibility = Visibility.Visible;
         Held.IsHitTestVisible = true;
-        Fade(Held, 1);
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, HeldScroll.ScrollToEnd);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, FollowTyping);
         Resize(HeldWidth, height + 2, 1);
         EnsureOnTop();
     }
 
+    /// <summary>Shows the card's words and buttons once the glass is nearly big enough, so they are never seen cut off.</summary>
+    private void RevealHeld() => Fade(Held, 1, Pill.ActualWidth < HeldWidth - 20 ? 110 : 0);
+
+    /// <summary>Keeps the last typed line in view when the text is longer than the card.</summary>
+    private void FollowTyping()
+    {
+        if (_untyped.Text.Length == 0)
+        {
+            HeldScroll.ScrollToEnd();
+            return;
+        }
+        var at = _untyped.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+        if (!at.IsEmpty) HeldScroll.ScrollToVerticalOffset(Math.Max(0, at.Bottom - HeldScroll.ViewportHeight));
+    }
+
     private void EnterHeldSmall()
     {
+        var fromCard = Held.Visibility == Visibility.Visible;
         CoverWith(State.HeldSmall);
         HideHeld();
         Label.Text = _heldNote;
         Label.Foreground = _ink;
-        Fade(Label, 1);
+        Fade(Label, 1, fromCard ? 120 : 0); // the card's buttons go first
         Resize(Math.Clamp(MeasureText(_heldNote!) + 32, 120, 360), 34, 1);
         EnsureOnTop();
     }
@@ -156,6 +171,7 @@ public partial class PillWindow
         var ms = Math.Min(TypeMsMax, fresh * 14.0);
         var share = Math.Min(1, (DateTime.UtcNow - _typingSince).TotalMilliseconds / Math.Max(1, ms));
         ShowTyped(_typedFrom + (int)(fresh * share));
+        FollowTyping();
         if (share >= 1) _typing.Stop();
     }
 
