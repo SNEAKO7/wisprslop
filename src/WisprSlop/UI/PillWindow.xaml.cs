@@ -63,6 +63,9 @@ public partial class PillWindow : Window
     private TimeSpan _lastFrame;
     private readonly Brush? _captionFade; // top fade, only while the captions overflow
 
+    /// <summary>Waiting for words: nothing newer is on the pill.</summary>
+    public bool IsWaiting => _state == State.Processing;
+
     /// <summary>Supplies the current microphone level while recording.</summary>
     public Func<float> LevelSource { get; set; } = () => 0f;
 
@@ -200,6 +203,7 @@ public partial class PillWindow : Window
 
     public void ShowRecording(bool handsFree)
     {
+        Slime?.Drop(); // still away with the last words: the pill must show at once that it listens
         _messageTimer.Stop();
         _state = handsFree ? State.HandsFree : State.Recording;
         HideHeld();
@@ -214,7 +218,8 @@ public partial class PillWindow : Window
         EnsureOnTop();
     }
 
-    public void ShowProcessing()
+    /// <param name="spot">Where the words will go in (device pixels), when that is known: the slime waits there.</param>
+    public void ShowProcessing(Task<Rect?>? spot = null)
     {
         _state = State.Processing;
         HideHeld();
@@ -223,7 +228,7 @@ public partial class PillWindow : Window
         SetButtons(false);
         Fade(Label, 0);
         Fade(Talk, 0);
-        if (Slime is { } slime) _ = BecomeSlimeAsync(slime);
+        if (Slime is { } slime) _ = BecomeSlimeAsync(slime, spot);
         else ShowDots();
     }
 
@@ -235,14 +240,24 @@ public partial class PillWindow : Window
     }
 
     /// <summary>The pill gives way to the slime once that covers it; whatever the pill shows next brings it back.</summary>
-    private async Task BecomeSlimeAsync(VenomOverlay slime)
+    private async Task BecomeSlimeAsync(VenomOverlay slime, Task<Rect?>? spot)
     {
         Fade(Live, 0);
         _landing++; // a landing under way turns back into the slime
-        var shown = await slime.WaitAsync(Shape(Pill.ActualWidth, Pill.ActualHeight));
+        var shown = await slime.WaitAsync(Shape(Pill.ActualWidth, Pill.ActualHeight), spot);
         if (_state != State.Processing) return; // the words were quicker
         if (shown) Vanish();
         else ShowDots();
+    }
+
+    /// <summary>Hides the pill for a rewrite once the slime's glass covers it, in the same shape.</summary>
+    public async Task GiveWayAsync()
+    {
+        _state = State.Processing; // no hover hint meanwhile
+        _landing++;
+        _messageTimer.Stop();
+        if (Slime is not null) await Slime.AppearAsync(Shape(Pill.ActualWidth, Pill.ActualHeight));
+        if (_state == State.Processing) Vanish();
     }
 
     /// <summary>Where the pill is on screen at this size: centred, its bottom edge fixed.</summary>
@@ -311,7 +326,7 @@ public partial class PillWindow : Window
     /// Hides the pill at once while its glass is away covering text (the rewrite). <see cref="ShowIdle"/> or
     /// <see cref="ShowMessage"/> brings it back.
     /// </summary>
-    public void Vanish()
+    private void Vanish()
     {
         _landing++;
         _messageTimer.Stop();

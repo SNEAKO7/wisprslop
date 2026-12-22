@@ -222,6 +222,104 @@ public static class SelectedText
         return last;
     }
 
+    /// <summary>Where dictated words will go in.</summary>
+    /// <param name="Caret">The caret, device pixels; at least 2 wide.</param>
+    /// <param name="Box">The visible part of the text box; empty when the app doesn't say.</param>
+    public sealed record Place(Rect Caret, Rect Box, IntPtr Window)
+    {
+        /// <summary>About where <paramref name="text"/> will be once it is typed here.</summary>
+        public Rect RoomFor(string text)
+        {
+            var line = Math.Clamp(Caret.Height, 12, 60);
+            var box = Box.IsEmpty ? new Rect(Caret.X, Caret.Y, 30 * line, line) : Box;
+            var rows = Math.Ceiling((Math.Max(0, Caret.X - box.X) + text.Length * 0.42 * line) / Math.Max(line, box.Width)) + 1;
+            var room = new Rect(box.X, Caret.Y - 2, box.Width, rows * line * 1.3);
+            // A chat box grows upwards when the text doesn't fit it.
+            var over = room.Bottom - box.Bottom;
+            return !Box.IsEmpty && over > 0 ? new Rect(box.X, room.Y - over, box.Width, room.Height + over) : room;
+        }
+    }
+
+    /// <summary>
+    /// The caret of the box you are typing in, or null when no text box says where it is. Nothing is pressed or moved.
+    /// Call off the UI thread; it never throws.
+    /// </summary>
+    public static Place? CaretPlace()
+    {
+        try
+        {
+            if (AutomationElement.FocusedElement is not { } focus || focus.Current.ProcessId == Environment.ProcessId || focus.Current.IsPassword) return null;
+            var window = Native.GetForegroundWindow();
+            var found = FocusedText();
+            var box = found?.Box.Current.BoundingRectangle ?? Rect.Empty;
+            foreach (var spot in new[] { found is { } f ? CaretFromText(f.Pattern) : null, Native.CaretOnScreen(window) })
+                if (spot is { } r && r.Height >= 6 && (box.IsEmpty || box.IntersectsWith(r))) return new Place(r, box, window);
+            if (box.IsEmpty || box.Height < 8) return null;
+            // The app only says where its box is: a one-line box's text is in the middle, a tall one's starts at the top.
+            var line = Math.Min(20, box.Height);
+            return new Place(new Rect(box.X + Math.Min(12, box.Width / 4), box.Height < 72 ? box.Y + (box.Height - line) / 2 : box.Y + 10, 2, line), box, window);
+        }
+        catch (Exception ex)
+        {
+            Log.Info($"Couldn't tell where the caret is: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static Rect? CaretFromText(TextPattern pattern)
+    {
+        try
+        {
+            if (pattern.GetSelection() is not [var caret, ..]) return null;
+            Rect? First(TextPatternRange r) => r.GetBoundingRectangles().Where(b => !b.IsEmpty && b.Height > 0).Cast<Rect?>().FirstOrDefault();
+            if (First(caret) is { } own) return own with { Width = 2 }; // a selection starts where the words go in
+            var before = caret.Clone(); // a bare caret has no size in most apps: the letter before it does
+            if (before.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -1) != 0 && before.GetText(2) is not ("\n" or "\r" or "\r\n")
+                && First(before) is { } left) return new Rect(left.Right, left.Y, 2, left.Height);
+            var after = caret.Clone();
+            if (after.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 1) != 0 && First(after) is { } right) return right with { Width = 2 };
+        }
+        catch
+        {
+            // The app's text support is partial: the caller has other ways.
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Where the words just typed at the caret are, one box per line, once the app has drawn them. Looks back from the
+    /// caret, so the same words earlier in the text don't count. Empty when the app doesn't say. Call off the UI
+    /// thread; it never throws.
+    /// </summary>
+    public static IReadOnlyList<Rect> LocateTyped(string text)
+    {
+        var parts = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        List<Rect> last = [];
+        for (var i = 0; i < 7 && parts.Length > 0; i++) // the words stay hidden meanwhile, so not for long
+        {
+            Thread.Sleep(35);
+            try
+            {
+                if (FocusedText() is not { } found || found.Pattern.GetSelection() is not [var caret, ..]) continue;
+                var typed = found.Pattern.DocumentRange.Clone();
+                typed.MoveEndpointByRange(TextPatternRangeEndpoint.End, caret, TextPatternRangeEndpoint.Start);
+                if (typed.FindText(parts[^1], true, false) is not { } end) continue;
+                typed.MoveEndpointByRange(TextPatternRangeEndpoint.End, end, TextPatternRangeEndpoint.End);
+                if (typed.FindText(parts[0], true, false) is not { } start) continue;
+                typed.MoveEndpointByRange(TextPatternRangeEndpoint.Start, start, TextPatternRangeEndpoint.Start);
+                var visible = found.Box.Current.BoundingRectangle;
+                var lines = typed.GetBoundingRectangles().Select(r => Rect.Intersect(r, visible)).Where(r => !r.IsEmpty && r.Width > 2 && r.Height > 4).ToList();
+                if (lines.Count > 0 && lines.SequenceEqual(last)) return lines;
+                last = lines;
+            }
+            catch
+            {
+                // The app is rebuilding its box: look again.
+            }
+        }
+        return last;
+    }
+
     /// <summary>The focused editable box (or the nearest of its parents) that can report a selection.</summary>
     private static (AutomationElement Box, TextPattern Pattern)? FocusedText()
     {
