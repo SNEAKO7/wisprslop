@@ -201,6 +201,27 @@ internal sealed class SlimeBody
         }
     }
 
+    /// <summary>
+    /// The slime at the pill while your words are transcribed: the pill's shape (<paramref name="pill"/>, 1 = whole) tears
+    /// into a knot (<paramref name="knot"/>, 1 = full size) that writhes on the spot.
+    /// </summary>
+    /// <param name="halfWide">Half the pill's width, device pixels.</param>
+    /// <returns>The pixels it can touch, the same all the while.</returns>
+    public static Rect Waiting(Point at, double halfWide, double pill, double knot, double s, double time, List<Goo> goo)
+    {
+        goo.Clear();
+        if (pill > 0)
+        {
+            var r = DropR * s * Math.Sqrt(pill);
+            var wide = new Vector(Math.Max(0, halfWide - DropR * s) * pill, 0);
+            Add(goo, at - wide, at + wide, r, r, 0);
+        }
+        if (knot > 0) Knot(goo, at, 17 * s * Math.Sqrt(knot), 1.5, 0.85, 1.5 * time, 1);
+        var bounds = new Rect(at, at);
+        bounds.Inflate(Math.Max(halfWide, 58 * s) + 16 * s, 46 * s);
+        return bounds;
+    }
+
     /// <summary>The slime in flight: the pill's shape tears into a knot that drags ragged strings behind it, along a thrown arc.</summary>
     /// <param name="outward">From the pill to the text; otherwise back home, where it takes the pill's shape again.</param>
     /// <returns>The pixels it can touch.</returns>

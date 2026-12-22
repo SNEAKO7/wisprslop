@@ -16,15 +16,15 @@ namespace WisprSlop.UI;
 /// A see-through, click-through, always-on-top window that never takes the focus, so the app keeps its selection and its
 /// caret. It is left out of screen capture, so a grab of the screen under it shows the text behind it. Everything is drawn
 /// on its own thread, which hands Windows each picture together with its place and size, so the glass never tears off
-/// its shape; a second thread keeps copying the screen behind, since Windows makes each copy wait for the display. With Windows' "animation effects" off, the slime just fades in and out over the text.
+/// its shape. The same slime also writhes in the pill's place while your words are transcribed (<see cref="WaitAsync"/>). A second thread keeps copying the screen behind, since Windows makes each copy wait for the display. With Windows' "animation effects" off, the slime just fades in and out over the text.
 /// </summary>
 internal sealed class VenomOverlay : IDisposable
 {
-    private const double FlyMs = 220, SpreadMs = 440, AbsorbMs = 400, RegrowMs = 440, SwallowMs = 380, FadeMs = 160;
+    private const double FlyMs = 220, SpreadMs = 440, AbsorbMs = 400, RegrowMs = 440, SwallowMs = 380, FadeMs = 160, GatherMs = 200, SettleMs = 180;
     private const int FrameMs = 15; // about one frame
     private const double MinFrameMs = 11; // 60 to 90 pictures a second, whatever the display does
 
-    private enum Phase { Hidden, Fly, Spread, Hold, Absorb, Blob, Regrow, Swallow, FlyBack, FadeIn, FadeOut }
+    private enum Phase { Hidden, Fly, Spread, Hold, Absorb, Blob, Regrow, Swallow, FlyBack, FadeIn, FadeOut, Appear, Gather, Writhe, Settle }
 
     /// <summary>A still picture over <paramref name="Area"/> without the old text; pixels with no alpha are see-through.</summary>
     /// <param name="Text">Where the old text is, all lines together.</param>
@@ -47,6 +47,7 @@ internal sealed class VenomOverlay : IDisposable
     private IntPtr _window;                  // the app it is in
     private Point _home, _from, _to;
     private double _scale = 1;
+    private double _halfWide, _pill, _knot;  // waiting at the pill: its half width, and how much is still pill and already knot
 
     // The newest copy of the screen behind, made by the grabbing thread; under _screenGate.
     private readonly object _screenGate = new();
@@ -106,6 +107,52 @@ internal sealed class VenomOverlay : IDisposable
         }
         else await Run(Phase.FadeIn, FadeMs);
         _ = Run(Phase.Hold, double.PositiveInfinity);
+    }
+
+    /// <summary>
+    /// Takes the pill's place while your words are transcribed: a glass copy of the pill tears into a knot that writhes
+    /// until <see cref="EndWait"/> or <see cref="CoverAsync"/>. Completes once the copy is on screen, so the pill can go.
+    /// </summary>
+    /// <returns>False when Windows' animations are off: nothing is shown, and the pill keeps its own dots.</returns>
+    public async Task<bool> WaitAsync(Point centrePx, double halfWidePx)
+    {
+        if (!Motion) return false;
+        Task shown;
+        lock (_gate)
+        {
+            (_body, _veil, _home, _to) = (null, null, centrePx, centrePx);
+            (_scale, _halfWide, _pill, _knot) = (ScaleAt(new Rect(centrePx, centrePx)), halfWidePx, 1, 0);
+            shown = Run(Phase.Appear, 1);
+        }
+        await shown;
+        _ = WritheAsync();
+        return true;
+    }
+
+    private async Task WritheAsync()
+    {
+        if (Next(Phase.Appear, Phase.Gather, GatherMs) is not { } gathered) return;
+        await gathered;
+        _ = Next(Phase.Gather, Phase.Writhe, double.PositiveInfinity);
+    }
+
+    /// <summary>The words are ready: the knot sinks back into the pill. Returns at once, so nothing waits for it.</summary>
+    public async void EndWait()
+    {
+        Task settled;
+        lock (_gate)
+        {
+            if (_phase is not (Phase.Appear or Phase.Gather or Phase.Writhe)) return;
+            settled = Run(Phase.Settle, SettleMs);
+        }
+        await settled;
+        _ = Next(Phase.Settle, Phase.Hidden, 0);
+    }
+
+    /// <summary>Goes from one phase to the next, unless something else (a rewrite, the words being ready) came first.</summary>
+    private Task? Next(Phase from, Phase to, double ms)
+    {
+        lock (_gate) return _phase == from ? Run(to, ms) : null;
     }
 
     private static (SlimeBody Body, double Scale) BodyOver(IReadOnlyList<Rect> linesPx, Point nearPx)
@@ -260,7 +307,8 @@ internal sealed class VenomOverlay : IDisposable
                 t = _phaseMs > 0 ? Math.Min(1, ms / _phaseMs) : 1;
                 if (t >= 1) (done, _phaseDone) = (_phaseDone, null);
             }
-            if (phase == Phase.Hidden || body is null)
+            var waits = phase is Phase.Appear or Phase.Gather or Phase.Writhe or Phase.Settle;
+            if (phase == Phase.Hidden || body is null && !waits)
             {
                 if (_shown) ShowWindow(_hwnd, 0);
                 _shown = false;
@@ -305,32 +353,41 @@ internal sealed class VenomOverlay : IDisposable
         (_frames, _slowest, _grabMs, _drawMs, _showMs, _pixels) = (0, 0, 0, 0, 0, 0);
     }
 
-    private void Frame(Phase phase, double t, SlimeBody body, Veil? veil, Point from, Point to, double s)
+    private void Frame(Phase phase, double t, SlimeBody? body, Veil? veil, Point from, Point to, double s)
     {
         var time = _time.Elapsed.TotalSeconds;
-        var area = body.Bounds;
+        var area = body?.Bounds ?? Rect.Empty;
         double lumps = 1, opacity = 1, hide = 0;
         switch (phase)
         {
+            case Phase.Appear or Phase.Gather or Phase.Writhe or Phase.Settle:
+                double pill = 0, knot = 1;
+                if (phase == Phase.Appear) (pill, knot) = (1, 0);
+                if (phase == Phase.Gather) (pill, knot) = (Math.Max(0, 1 - t / 0.7), t);
+                if (phase == Phase.Settle) (pill, knot) = (_pill * (1 - t), _knot * (1 - t)); // from however far it got
+                else (_pill, _knot) = (pill, knot);
+                area = SlimeBody.Waiting(_home, _halfWide, pill, knot, s, time, _goo);
+                lumps = 0.35;
+                break;
             case Phase.Fly or Phase.FlyBack:
                 area = SlimeBody.Flight(from, to, t, phase == Phase.Fly, s, _goo);
                 lumps = 0.35;
                 break;
             case Phase.Spread:
-                body.Pieces(t, time, _goo);
+                body!.Pieces(t, time, _goo);
                 lumps = 0.35 + 0.65 * t;
                 break;
             case Phase.Absorb:
-                body.Pieces(1 - (1 - BlobGrow(time)) * t * t, time, _goo);
+                body!.Pieces(1 - (1 - BlobGrow(time)) * t * t, time, _goo);
                 hide = 1;
                 break;
             case Phase.Blob:
-                body.Pieces(BlobGrow(time), time, _goo);
+                body!.Pieces(BlobGrow(time), time, _goo);
                 hide = 1;
                 break;
             case Phase.Regrow:
                 var from0 = BlobGrow(time);
-                body.Pieces(from0 + (1 - from0) * t, time, _goo);
+                body!.Pieces(from0 + (1 - from0) * t, time, _goo);
                 // The new text can start elsewhere: the blob slides there as it swells.
                 var slide = (from - to) * Math.Pow(1 - Math.Min(1, t / 0.4), 2);
                 for (var i = 0; i < _goo.Count; i++)
@@ -339,13 +396,13 @@ internal sealed class VenomOverlay : IDisposable
                 hide = 1;
                 break;
             case Phase.Swallow:
-                body.Pieces(1 - t * t, time, _goo);
+                body!.Pieces(1 - t * t, time, _goo);
                 lumps = 1 - 0.65 * t;
                 hide = Math.Max(0, 1 - t / 0.2); // the rest of the box goes live while the text is still covered
                 break;
             default:
                 if (!Motion) time = 0;
-                body.Pieces(1, time, _goo);
+                body!.Pieces(1, time, _goo);
                 if (phase == Phase.FadeIn) opacity = t;
                 if (phase == Phase.FadeOut) opacity = 1 - t;
                 break;
@@ -363,7 +420,7 @@ internal sealed class VenomOverlay : IDisposable
         if (_live || !_shown)
         {
             // One place for the whole run (the drop's path and the words), so no phase waits for a copy of its own.
-            var room = Rect.Union(Rect.Inflate(new Rect(_home, to), 90 * s, 90 * s), body.Bounds);
+            var room = Rect.Union(Rect.Inflate(new Rect(_home, to), 90 * s, 90 * s), body?.Bounds ?? Rect.Empty);
             if (veil is not null) room.Union(Rect.Inflate(new Rect(veil.Area.X, veil.Area.Y, veil.Area.Width, veil.Area.Height), 60 * s, 60 * s));
             room.Union(area);
             Behind(x, y, w, h, Bounds([room]));

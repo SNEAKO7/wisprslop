@@ -70,6 +70,9 @@ public partial class PillWindow : Window
     /// <summary>Supplies the words spoken so far; the card shows the most recent lines.</summary>
     public Func<string> CaptionSource { get; set; } = () => "";
 
+    /// <summary>The slime that takes the pill's place while your words are transcribed; null or no motion: moving dots.</summary>
+    internal VenomOverlay? Slime { get; set; }
+
     public event Action? IdleClicked;
     public event Action? CancelClicked;
     public event Action? StopClicked;
@@ -169,6 +172,7 @@ public partial class PillWindow : Window
 
     public void ShowIdle()
     {
+        Slime?.EndWait();
         _state = State.Idle;
         _talking = false;
         SetLive(false);
@@ -182,6 +186,7 @@ public partial class PillWindow : Window
 
     public void ShowRecording(bool handsFree)
     {
+        Slime?.EndWait();
         _messageTimer.Stop();
         _state = handsFree ? State.HandsFree : State.Recording;
         _talking = false; // dictation wins; a later StopTalking must not yank the pill to idle
@@ -203,9 +208,26 @@ public partial class PillWindow : Window
         SetButtons(false);
         Fade(Label, 0);
         Fade(Talk, 0);
+        if (Slime is { } slime) _ = BecomeSlimeAsync(slime);
+        else ShowDots();
+    }
+
+    private void ShowDots()
+    {
         Fade(Live, 1);
         Resize(104, 34, 1);
         SetLive(true);
+    }
+
+    /// <summary>The pill gives way to the slime once that is on screen; whatever the pill shows next brings it back.</summary>
+    private async Task BecomeSlimeAsync(VenomOverlay slime)
+    {
+        Fade(Live, 0);
+        var half = Pill.ActualWidth / 2 * VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var shown = await slime.WaitAsync(CentreOnScreen(), half);
+        if (_state != State.Processing) return; // the words were quicker
+        if (shown) Vanish();
+        else ShowDots();
     }
 
     /// <summary>
@@ -214,6 +236,7 @@ public partial class PillWindow : Window
     /// </summary>
     public void ShowMessage(string text, bool isError = false, int ms = 2600)
     {
+        Slime?.EndWait();
         _state = State.Message;
         SetLive(false);
         Bars.Visual = PillVisual.None;
@@ -273,6 +296,7 @@ public partial class PillWindow : Window
 
     private void EnterTalking()
     {
+        Slime?.EndWait();
         _messageTimer.Stop();
         _state = State.Talking;
         TalkBars.Visual = PillVisual.Bars;

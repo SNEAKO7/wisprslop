@@ -243,6 +243,7 @@ public partial class App : Application
             _talk?.StopCurrent(); // dictating cuts the voice; anything queued waits until you finish
             _audio.Start();
             _session = kind;
+            _pill!.Slime = _venom ??= new VenomOverlay(); // ready by the time you stop talking
             _pill!.ShowRecording(handsFree);
             Prepare(kind);
             return true;
