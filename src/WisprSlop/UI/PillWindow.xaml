@@ -32,6 +32,33 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Copy / Insert on the held-words bubble: small glass capsules that follow the ink colour. -->
+        <Style x:Key="GlassButton" TargetType="Button">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="15,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="14" Background="#26808080" BorderThickness="1"
+                                BorderBrush="#59FFFFFF" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#4D808080" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#73808080" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid>
@@ -121,6 +148,35 @@
                                     <TranslateTransform x:Name="CaptionShift" />
                                 </TextBlock.RenderTransform>
                             </TextBlock>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Held words: there was no text box, so what you said is kept here with Copy and Insert.
+                         Fixed width, height set in code from the text; long text scrolls with the wheel. -->
+                    <Grid x:Name="Held" Opacity="0" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <ScrollViewer x:Name="HeldScroll" Margin="18,15,18,0" Focusable="False" Background="Transparent"
+                                      VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                            <TextBlock x:Name="HeldWords" FontSize="14.5" LineHeight="20" LineStackingStrategy="BlockLineHeight"
+                                       TextWrapping="Wrap" />
+                        </ScrollViewer>
+
+                        <Grid Grid.Row="1" Margin="14,11,14,13">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                <Button x:Name="HeldCopy" Style="{StaticResource GlassButton}" Content="Copy"
+                                        ToolTip="Copy it, then paste it anywhere" />
+                                <Button x:Name="HeldInsert" Style="{StaticResource GlassButton}" Content="Insert" Margin="8,0,0,0"
+                                        ToolTip="Type it into a text box" />
+                            </StackPanel>
+                            <Button x:Name="HeldClose" Style="{StaticResource RoundButton}" Background="#26808080"
+                                    HorizontalAlignment="Right" ToolTip="Throw it away">
+                                <Path x:Name="HeldCloseGlyph" Data="M0,0 L8,8 M8,0 L0,8" StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Button>
                         </Grid>
                     </Grid>
                 </Grid>

@@ -80,6 +80,7 @@ public partial class App : Application
         };
         _pill.CancelClicked += () => { ResetHooks(); CancelRecording(); };
         _pill.StopClicked += () => { ResetHooks(); _ = FinishAsync(); };
+        WireHeld();
         _pill.Show();
         _pill.ShowIdle();
 
@@ -112,6 +113,7 @@ public partial class App : Application
 
             _hook = new HotkeyHook(_settings, action =>
                 Dispatcher.BeginInvoke(DispatcherPriority.Send, () => OnHotkey(action, Session.Dictate)));
+            _hook.PasteKeys += () => Dispatcher.BeginInvoke(() => _ = PastedAsync());
             _hook.Start();
             TypingTarget.Start(); // remembers the last text box, for dictation when nothing typeable has the focus
 
@@ -330,8 +332,7 @@ public partial class App : Application
             var (canType, into) = await Task.Run(TypingTarget.Restore);
             if (!canType)
             {
-                Clipboard.SetText(text);
-                _pill.ShowMessage("No text box found · your words are copied, paste them with Ctrl+V", ms: 6000);
+                Hold(text);
                 return;
             }
             await TextInjector.InsertAsync(_settings.AppendSpace ? text + " " : text, _settings);

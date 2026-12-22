@@ -18,7 +18,7 @@ namespace WisprSlop.UI;
 /// </summary>
 public partial class PillWindow : Window
 {
-    private enum State { Idle, Hint, Recording, HandsFree, Processing, Message, Talking }
+    private enum State { Idle, Hint, Recording, HandsFree, Processing, Message, Talking, Held, HeldSmall }
 
     // Talking card: a small portrait card, iOS-widget style.
     private const double CardWidth = 240;
@@ -96,6 +96,7 @@ public partial class PillWindow : Window
         Bars.Fill = _ink;
         TalkBars.Fill = _ink;
         CancelGlyph.Stroke = _ink;
+        InitHeld();
 
         _messageTimer = new DispatcherTimer();
         _messageTimer.Tick += (_, _) =>
@@ -173,8 +174,14 @@ public partial class PillWindow : Window
     public void ShowIdle()
     {
         Slime?.EndWait();
-        _state = State.Idle;
         _talking = false;
+        if (_held is not null)
+        {
+            ReturnToHeld();
+            return;
+        }
+        _state = State.Idle;
+        HideHeld();
         SetLive(false);
         Bars.Visual = PillVisual.None;
         SetButtons(false);
@@ -189,6 +196,7 @@ public partial class PillWindow : Window
         Slime?.EndWait();
         _messageTimer.Stop();
         _state = handsFree ? State.HandsFree : State.Recording;
+        HideHeld();
         _talking = false; // dictation wins; a later StopTalking must not yank the pill to idle
         Bars.Visual = PillVisual.Bars;
         SetButtons(handsFree);
@@ -203,6 +211,7 @@ public partial class PillWindow : Window
     public void ShowProcessing()
     {
         _state = State.Processing;
+        HideHeld();
         _talking = false;
         Bars.Visual = PillVisual.Dots;
         SetButtons(false);
@@ -238,6 +247,7 @@ public partial class PillWindow : Window
     {
         Slime?.EndWait();
         _state = State.Message;
+        HideHeld();
         SetLive(false);
         Bars.Visual = PillVisual.None;
         SetButtons(false);
@@ -271,6 +281,7 @@ public partial class PillWindow : Window
     {
         _messageTimer.Stop();
         _state = State.Processing; // no hover hint while it is away
+        HideHeld();
         _talking = false;
         SetLive(false);
         SetButtons(false);
@@ -299,6 +310,7 @@ public partial class PillWindow : Window
         Slime?.EndWait();
         _messageTimer.Stop();
         _state = State.Talking;
+        HideHeld();
         TalkBars.Visual = PillVisual.Bars;
         SetButtons(false);
         UpdateCaption();
@@ -381,6 +393,7 @@ public partial class PillWindow : Window
         // Clicks on the Cancel/Stop buttons are handled by the buttons and never reach here.
         if (_state is State.Idle or State.Hint) IdleClicked?.Invoke();
         else if (_state is State.Recording or State.HandsFree) StopClicked?.Invoke(); // click again = finish and insert
+        else if (_state == State.HeldSmall) OpenHeld();
         else if (_talking) TalkClicked?.Invoke();
     }
 
@@ -398,12 +411,13 @@ public partial class PillWindow : Window
         StopButton.Visibility = v;
     }
 
-    private void Resize(double width, double height, double opacity)
+    private void Resize(double width, double height, double opacity, Duration? over = null)
     {
+        var time = over ?? Anim;
         // Only the pill inside the fixed-size window animates; the window itself never moves or resizes.
-        Pill.BeginAnimation(WidthProperty, Paced(new DoubleAnimation(width, Anim) { EasingFunction = Ease }));
-        Pill.BeginAnimation(HeightProperty, Paced(new DoubleAnimation(height, Anim) { EasingFunction = Ease }));
-        Pill.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(opacity, Anim) { EasingFunction = Ease }));
+        Pill.BeginAnimation(WidthProperty, Paced(new DoubleAnimation(width, time) { EasingFunction = Ease }));
+        Pill.BeginAnimation(HeightProperty, Paced(new DoubleAnimation(height, time) { EasingFunction = Ease }));
+        Pill.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(opacity, time) { EasingFunction = Ease }));
         _glassVisible = opacity > 0;
         RefreshGlass();
     }

@@ -23,6 +23,7 @@ The network is used once, to download the model.
 | Hold **Ctrl + Alt**, say what you want, release | Write for me: the local model writes it (a reply, a message, an email) and types it into your box. It uses the text on screen, like a name in a chat thread (read on your PC, nothing is sent anywhere; set `"ReadWindow": "ask"` or `"never"` in settings.json to change that), and it never presses Send. Ctrl+Z takes it back |
 | **Esc** | Cancel the current dictation |
 | Click the idle bar | Start hands-free dictation |
+| Dictate with no text box around | The pill opens into a glass bubble and keeps your words. **Copy** them and paste anywhere, or **Insert** them into the text box you click. Once they are in a box, the bubble dissolves back into the pill. Dictate again to add more; the x throws them away |
 
 Wispr Slop takes Ctrl + Space for itself, so apps no longer see it (in code editors it usually
 opens suggestions, and some Asian keyboard layouts use it to switch input). Ctrl + Alt + D and

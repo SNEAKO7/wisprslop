@@ -61,6 +61,9 @@ public sealed class HotkeyHook : IDisposable
     /// </summary>
     public bool ReleaseFires { get; init; }
 
+    /// <summary>You pressed Ctrl + V or Shift + Insert (never Wispr Slop's own paste). Raised on the hook thread.</summary>
+    public event Action? PasteKeys;
+
     public HotkeyHook(AppSettings settings, Action<HotkeyAction> onAction)
     {
         _settings = settings;
@@ -163,6 +166,8 @@ public sealed class HotkeyHook : IDisposable
 
             if (Handle(vk, down))
                 return 1; // swallow
+            if (down && !_alt && !_win && (vk == Native.VK_V && _ctrl || vk == Native.VK_INSERT && _shift && !_ctrl))
+                PasteKeys?.Invoke();
         }
         catch
         {
