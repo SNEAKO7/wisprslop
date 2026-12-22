@@ -17,6 +17,7 @@ public partial class PillWindow
     private const double HeldWidth = 320;
     private const double HeldTextMax = 180;  // nine lines; more scrolls
     private const double HeldChrome = 67;    // the card without its text: margins and the row of buttons
+    private const int CardGoneMs = 45;       // the card's words and buttons fade this fast when the glass shrinks
     private const int TypeMsMax = 700;       // the longest the words take to type themselves in
 
     private static readonly Duration Dissolve = new(TimeSpan.FromMilliseconds(380));
@@ -121,14 +122,16 @@ public partial class PillWindow
         if (!at.IsEmpty) HeldScroll.ScrollToVerticalOffset(Math.Max(0, at.Bottom - HeldScroll.ViewportHeight));
     }
 
+    /// <summary>What comes after the open card waits until its buttons are gone.</summary>
+    private int AfterCardMs => Held.Visibility == Visibility.Visible ? CardGoneMs + 15 : 0;
+
     private void EnterHeldSmall()
     {
-        var fromCard = Held.Visibility == Visibility.Visible;
         CoverWith(State.HeldSmall);
         HideHeld();
         Label.Text = _heldNote;
         Label.Foreground = _ink;
-        Fade(Label, 1, fromCard ? 120 : 0); // the card's buttons go first
+        Fade(Label, 1, AfterCardMs);
         Resize(Math.Clamp(MeasureText(_heldNote!) + 32, 120, 360), 34, 1);
         EnsureOnTop();
     }
@@ -151,7 +154,7 @@ public partial class PillWindow
         _typing.Stop();
         if (_held is { } text) ShowTyped(text.Length); // the rest is there when the card comes back
         Held.IsHitTestVisible = false;
-        var fade = Paced(new DoubleAnimation(0, new Duration(TimeSpan.FromMilliseconds(140))));
+        var fade = Paced(new DoubleAnimation(0, new Duration(TimeSpan.FromMilliseconds(CardGoneMs)))); // before the glass closes in on it
         fade.Completed += (_, _) =>
         {
             if (_state != State.Held) Held.Visibility = Visibility.Collapsed;

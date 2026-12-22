@@ -208,7 +208,7 @@ public partial class PillWindow : Window
         SetButtons(handsFree);
         Fade(Label, 0);
         Fade(Talk, 0);
-        Fade(Live, 1);
+        Fade(Live, 1, AfterCardMs);
         Resize(handsFree ? 152 : 104, 34, 1);
         SetLive(true);
         EnsureOnTop();
@@ -289,7 +289,7 @@ public partial class PillWindow : Window
         Label.Foreground = isError ? _errorInk : _ink;
         Fade(Live, 0);
         Fade(Talk, 0);
-        Fade(Label, 1);
+        Fade(Label, 1, AfterCardMs);
         Resize(Math.Clamp(MeasureText(text) + 32, 120, 360), 34, 1);
         EnsureOnTop();
 
