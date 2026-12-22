@@ -27,7 +27,7 @@ public partial class PillWindow : Window
     private const int CaptionKeepChars = 1500; // past this, older text is dropped (it is long gone above the fade)
     private const int CaptionTrimTo = 900;
     private const int OpenGlassMs = 33;    // glass refresh while open (~30 fps; skipped when nothing changed behind)
-    private const int IdleGlassMs = 1000;  // the idle bar only needs its tone kept right
+    private const int IdleGlassMs = 100;   // the idle bar: clear enough to see what moves behind it
 
     private static readonly Duration Anim = new(TimeSpan.FromMilliseconds(180));
     private static readonly Duration ToneFade = new(TimeSpan.FromMilliseconds(220));
@@ -43,6 +43,7 @@ public partial class PillWindow : Window
     private readonly SolidColorBrush _ink = new(InkOnLight);
     private readonly SolidColorBrush _errorInk = new(ErrorOnLight);
     private readonly SolidColorBrush _edge = new(EdgeOnLight);
+    private readonly GradientStop[] _rim = [new(EdgeOnLight, 0), new(EdgeOnLight, 0.5), new(EdgeOnLight, 1)];
     private readonly SolidColorBrush _vignette = new(VignetteOnLight);
     private readonly ImageBrush _glassBrush = new() { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
     private State _state = State.Idle;
@@ -90,7 +91,8 @@ public partial class PillWindow : Window
 
         Talk.Width = CardWidth - 2;   // inside the 1 px hairline on each side
         Talk.Height = CardHeight - 2;
-        Pill.BorderBrush = _edge;
+        Pill.BorderBrush = new LinearGradientBrush(new GradientStopCollection(_rim), new Point(0, 0), new Point(1, 1));
+        _edge.Changed += (_, _) => ShadeRim(); // also on every step of its colour fade
         Vignette.BorderBrush = _vignette;
         Label.Foreground = _ink;
         Caption.Foreground = _ink;
@@ -114,6 +116,9 @@ public partial class PillWindow : Window
             var ri = Math.Max(0, r - 1);
             Inner.Clip = new RectangleGeometry(new Rect(0, 0, Inner.ActualWidth, Inner.ActualHeight), ri, ri);
             Vignette.CornerRadius = new CornerRadius(ri + 3);
+            // On the thin idle bar the vignette's two edges would meet and fill it with white.
+            Vignette.Opacity = GlassBackdrop.Strength(Pill.ActualHeight);
+            ShadeRim();
             RefreshGlass();
         };
 
@@ -190,7 +195,7 @@ public partial class PillWindow : Window
         Fade(Live, 0);
         Fade(Talk, 0);
         Fade(Label, 0);
-        Resize(40, 8, _showIdleBar ? 0.8 : 0, over);
+        Resize(40, 8, _showIdleBar ? 1 : 0, over);
     }
 
     public void ShowRecording(bool handsFree)
@@ -566,7 +571,7 @@ public partial class PillWindow : Window
 
     /// <summary>
     /// Tells the glass thread where the pill's body is and how often to look behind it:
-    /// ~30 times a second while open, once a second for the idle bar, never while hidden.
+    /// ~30 times a second while open, 10 times for the idle bar, never while hidden.
     /// </summary>
     private void RefreshGlass()
     {
@@ -590,6 +595,16 @@ public partial class PillWindow : Window
         // Hysteresis, so a mid-tone backdrop does not make the content flicker.
         if (luminance < 0.45) ApplyTone(onDark: true);
         else if (luminance > 0.58) ApplyTone(onDark: false);
+    }
+
+    /// <summary>The hairline: even on the open pill; on the thin idle bar only its lit corner is bright, as on the slime.</summary>
+    private void ShadeRim()
+    {
+        var even = GlassBackdrop.Strength(Pill.ActualHeight);
+        var c = _edge.Color;
+        double[] thin = [0.8, 0.2, 0.45];
+        for (var i = 0; i < _rim.Length; i++)
+            _rim[i].Color = Color.FromArgb((byte)(c.A * (thin[i] + (1 - thin[i]) * even)), c.R, c.G, c.B);
     }
 
     private void ApplyTone(bool onDark)
