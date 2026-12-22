@@ -20,6 +20,8 @@ internal static class Native
     public const int WM_QUIT = 0x0012;
     public const int WM_TIMER = 0x0113;
 
+    public const int VK_LBUTTON = 0x01;
+    public const int VK_INSERT = 0x2D;
     public const int VK_CONTROL = 0x11;
     public const int VK_LCONTROL = 0xA2;
     public const int VK_RCONTROL = 0xA3;

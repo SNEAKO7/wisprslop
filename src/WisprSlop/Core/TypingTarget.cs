@@ -95,7 +95,7 @@ public static class TypingTarget
             {
                 if (BoxAround(focused) is not null) return new(true, null);
                 var type = focused.Current.ControlType.ProgrammaticName.Replace("ControlType.", "");
-                if (TypingFocus.MayTakeTyping(type, focused.Current.FrameworkId ?? "")) return new(true, null);
+                if (TypingFocus.MayTakeTyping(type, focused.Current.FrameworkId ?? "", focused.Current.ClassName ?? "")) return new(true, null);
                 why = $"{type} ({focused.Current.ClassName})";
             }
         }
@@ -116,6 +116,57 @@ public static class TypingTarget
         }
         Log.Info($"The focus was on {why} and no text box took it (remembered here: {here is not null}, elsewhere: {last is not null})");
         return new(false, null);
+    }
+
+    /// <summary>Whether typing goes somewhere right now, without moving the focus. Call off the UI thread; it never throws.</summary>
+    public static bool CanTypeNow()
+    {
+        try
+        {
+            var el = AutomationElement.FocusedElement;
+            if (el is null || el.Current.ProcessId == Environment.ProcessId) return false;
+            return BoxAround(el) is not null || TypingFocus.MayTakeTyping(
+                el.Current.ControlType.ProgrammaticName.Replace("ControlType.", ""), el.Current.FrameworkId ?? "", el.Current.ClassName ?? "");
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the focus is in a real text box: not a password box, and not a browser's address bar (clicked to go
+    /// somewhere, not to put words in). Call off the UI thread; it never throws.
+    /// </summary>
+    public static bool InTextBox()
+    {
+        try
+        {
+            var el = AutomationElement.FocusedElement;
+            return el is not null && el.Current.ProcessId != Environment.ProcessId
+                && BoxAround(el) is { } box && !box.Current.IsPassword && !TypingFocus.IsAddressBar(Info(box));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether the text box you are in holds these words. Call off the UI thread; it never throws.</summary>
+    public static bool FocusedBoxHas(string words)
+    {
+        try
+        {
+            var el = AutomationElement.FocusedElement;
+            if (el is null || el.Current.ProcessId == Environment.ProcessId || BoxAround(el) is not { } box || box.Current.IsPassword) return false;
+            var text = box.TryGetCurrentPattern(TextPattern.Pattern, out var t) ? ((TextPattern)t).DocumentRange.GetText(200_000)
+                : box.TryGetCurrentPattern(ValuePattern.Pattern, out var v) ? ((ValuePattern)v).Current.Value : "";
+            return HeldText.IsIn(text, words);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>When the focus is on a menu, puts it back in the text box you were in, in the same window.</summary>

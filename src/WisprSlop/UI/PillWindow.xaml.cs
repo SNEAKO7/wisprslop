@@ -18,7 +18,7 @@ namespace WisprSlop.UI;
 /// </summary>
 public partial class PillWindow : Window
 {
-    private enum State { Idle, Hint, Recording, HandsFree, Processing, Message, Talking }
+    private enum State { Idle, Hint, Recording, HandsFree, Processing, Message, Talking, Held, HeldSmall }
 
     // Talking card: a small portrait card, iOS-widget style.
     private const double CardWidth = 240;
@@ -102,6 +102,7 @@ public partial class PillWindow : Window
         Bars.Fill = _ink;
         TalkBars.Fill = _ink;
         CancelGlyph.Stroke = _ink;
+        InitHeld();
 
         _messageTimer = new DispatcherTimer();
         _messageTimer.Tick += (_, _) =>
@@ -179,17 +180,25 @@ public partial class PillWindow : Window
         if (_state == State.Idle) ShowIdle();
     }
 
-    public void ShowIdle()
+    public void ShowIdle() => GoIdle(null);
+
+    private void GoIdle(Duration? over)
     {
-        _state = State.Idle;
         _talking = false;
+        if (_held is not null)
+        {
+            ReturnToHeld();
+            return;
+        }
+        _state = State.Idle;
+        HideHeld();
         SetLive(false);
         Bars.Visual = PillVisual.None;
         SetButtons(false);
         Fade(Live, 0);
         Fade(Talk, 0);
         Fade(Label, 0);
-        Resize(40, 8, _showIdleBar ? 1 : 0);
+        Resize(40, 8, _showIdleBar ? 1 : 0, over);
     }
 
     public void ShowRecording(bool handsFree)
@@ -197,12 +206,13 @@ public partial class PillWindow : Window
         Slime?.Drop(); // still away with the last words: the pill must show at once that it listens
         _messageTimer.Stop();
         _state = handsFree ? State.HandsFree : State.Recording;
+        HideHeld();
         _talking = false; // dictation wins; a later StopTalking must not yank the pill to idle
         Bars.Visual = PillVisual.Bars;
         SetButtons(handsFree);
         Fade(Label, 0);
         Fade(Talk, 0);
-        Fade(Live, 1);
+        Fade(Live, 1, AfterCardMs);
         Resize(handsFree ? 152 : 104, 34, 1);
         SetLive(true);
         EnsureOnTop();
@@ -212,6 +222,7 @@ public partial class PillWindow : Window
     public void ShowProcessing(Task<Rect?>? spot = null)
     {
         _state = State.Processing;
+        HideHeld();
         _talking = false;
         Bars.Visual = PillVisual.Dots;
         SetButtons(false);
@@ -243,6 +254,7 @@ public partial class PillWindow : Window
     public async Task GiveWayAsync()
     {
         _state = State.Processing; // no hover hint meanwhile
+        HideHeld();
         _landing++;
         _messageTimer.Stop();
         if (Slime is not null) await Slime.AppearAsync(Shape(Pill.ActualWidth, Pill.ActualHeight));
@@ -285,6 +297,7 @@ public partial class PillWindow : Window
     public void ShowMessage(string text, bool isError = false, int ms = 2600)
     {
         _state = State.Message;
+        HideHeld();
         SetLive(false);
         Bars.Visual = PillVisual.None;
         SetButtons(false);
@@ -292,7 +305,7 @@ public partial class PillWindow : Window
         Label.Foreground = isError ? _errorInk : _ink;
         Fade(Live, 0);
         Fade(Talk, 0);
-        Fade(Label, 1);
+        Fade(Label, 1, AfterCardMs);
         Resize(Math.Clamp(MeasureText(text) + 32, 120, 360), 34, 1);
         EnsureOnTop();
 
@@ -319,6 +332,7 @@ public partial class PillWindow : Window
         _landing++;
         _messageTimer.Stop();
         _state = State.Processing; // no hover hint while it is away
+        HideHeld();
         _talking = false;
         SetLive(false);
         SetButtons(false);
@@ -346,6 +360,7 @@ public partial class PillWindow : Window
     {
         _messageTimer.Stop();
         _state = State.Talking;
+        HideHeld();
         TalkBars.Visual = PillVisual.Bars;
         SetButtons(false);
         UpdateCaption();
@@ -428,6 +443,7 @@ public partial class PillWindow : Window
         // Clicks on the Cancel/Stop buttons are handled by the buttons and never reach here.
         if (_state is State.Idle or State.Hint) IdleClicked?.Invoke();
         else if (_state is State.Recording or State.HandsFree) StopClicked?.Invoke(); // click again = finish and insert
+        else if (_state == State.HeldSmall) OpenHeld();
         else if (_talking) TalkClicked?.Invoke();
     }
 
@@ -445,26 +461,31 @@ public partial class PillWindow : Window
         StopButton.Visibility = v;
     }
 
-    private void Resize(double width, double height, double opacity)
+    private void Resize(double width, double height, double opacity, Duration? over = null)
     {
         // The talking card is no pill: the slime lands as the small pill, which then grows into the card.
         var (w, h) = height > 34 ? (104.0, 34.0) : (width, height);
         if (Slime is { } slime && slime.Land(Shape(w, h)) is { } landed)
         {
-            _ = LandAsync(slime, landed, w, h, opacity, height > h ? () => Resize(width, height, opacity) : null);
+            _ = LandAsync(slime, landed, w, h, opacity, height > h ? () => Resize(width, height, opacity, over) : null);
             return;
         }
         _landing++;
+        var time = over ?? Anim;
         // Only the pill inside the fixed-size window animates; the window itself never moves or resizes.
-        Pill.BeginAnimation(WidthProperty, Paced(new DoubleAnimation(width, Anim) { EasingFunction = Ease }));
-        Pill.BeginAnimation(HeightProperty, Paced(new DoubleAnimation(height, Anim) { EasingFunction = Ease }));
-        Pill.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(opacity, Anim) { EasingFunction = Ease }));
+        Pill.BeginAnimation(WidthProperty, Paced(new DoubleAnimation(width, time) { EasingFunction = Ease }));
+        Pill.BeginAnimation(HeightProperty, Paced(new DoubleAnimation(height, time) { EasingFunction = Ease }));
+        Pill.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(opacity, time) { EasingFunction = Ease }));
+        if (_state == State.Held) RevealHeld(); // not before the slime has landed and the card grows
         _glassVisible = opacity > 0;
         RefreshGlass();
     }
 
-    private void Fade(UIElement el, double to) =>
-        el.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(to, new Duration(TimeSpan.FromMilliseconds(140)))));
+    private void Fade(UIElement el, double to, int afterMs = 0) =>
+        el.BeginAnimation(OpacityProperty, Paced(new DoubleAnimation(to, new Duration(TimeSpan.FromMilliseconds(140)))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(afterMs),
+        }));
 
     /// <summary>Runs an animation at the refresh rate of the pill's monitor (WPF's default is 60 fps).</summary>
     private T Paced<T>(T timeline) where T : Timeline

@@ -149,9 +149,7 @@ public partial class App
             var (canType, _) = await Task.Run(TypingTarget.Restore);
             if (!canType || Native.GetForegroundWindow() != _writeWindow)
             {
-                Clipboard.SetText(spoken);
-                Log.Info("Spoken prompt: no text box in front, copied instead");
-                _pill!.ShowMessage("No text box found · your words are copied, paste them with Ctrl+V", ms: 6000);
+                Hold(spoken);
                 return;
             }
             await TextInjector.InsertAsync(spoken, _settings);
@@ -285,9 +283,7 @@ public partial class App
         var (canType, _) = await Task.Run(TypingTarget.Restore);
         if (!canType)
         {
-            Clipboard.SetText(text);
-            Log.Info($"Write for me: no text box found, copied {text.Length} chars instead of typing");
-            _pill.ShowMessage("No text box found · the text is copied, paste it with Ctrl+V", ms: 6000);
+            Hold(text);
             return text;
         }
         await TextInjector.InsertAsync(text, _settings);

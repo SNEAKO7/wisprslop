@@ -21,8 +21,20 @@ public static class TypingFocus
     /// terminals and custom controls are left alone: they may take typing in their own way.
     /// </summary>
     /// <param name="controlType">UI Automation control type without its prefix, e.g. "Group".</param>
-    public static bool MayTakeTyping(string controlType, string framework) =>
-        framework != "Chrome" && !NotForTyping.Contains(controlType);
+    /// <param name="className">Its window class: the desktop and the taskbar are panes, but never take typing.</param>
+    public static bool MayTakeTyping(string controlType, string framework, string className = "") =>
+        framework != "Chrome" && !NotForTyping.Contains(controlType) && !Shell.Contains(className);
+
+    private static readonly HashSet<string> Shell = new(StringComparer.Ordinal)
+    {
+        "Progman", "WorkerW", "SHELLDLL_DefView", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
+    };
+
+    /// <summary>A browser's address bar.</summary>
+    public static bool IsAddressBar(BoxInfo b) =>
+        new[] { "omnibox", "urlbar" }.Any(w => b.Class.Contains(w, StringComparison.OrdinalIgnoreCase))
+        || b.Name.StartsWith("Address and search", StringComparison.OrdinalIgnoreCase)
+        || b.Name.StartsWith("Search with ", StringComparison.OrdinalIgnoreCase) && b.Name.Contains("enter address", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The box of a window to type into: the one like <paramref name="last"/> (apps rebuild their boxes, so the one you

@@ -19,6 +19,23 @@ public class TypingFocusTests
     public void Focus_that_is_not_a_text_box(string type, string framework, bool may) =>
         Assert.Equal(may, TypingFocus.MayTakeTyping(type, framework));
 
+    [Theory]
+    [InlineData("Progman")]
+    [InlineData("WorkerW")]
+    [InlineData("Shell_TrayWnd")]
+    public void The_desktop_and_the_taskbar_take_no_typing(string className) =>
+        Assert.False(TypingFocus.MayTakeTyping("Pane", "Win32", className));
+
+    [Fact]
+    public void Knows_an_address_bar()
+    {
+        Assert.True(TypingFocus.IsAddressBar(Address));
+        Assert.True(TypingFocus.IsAddressBar(new("", "Search with Google or enter address", 0, 0, 900, 30))); // Firefox
+        Assert.False(TypingFocus.IsAddressBar(Chat));
+        Assert.False(TypingFocus.IsAddressBar(new("", "Address line 1", 0, 0, 300, 30)));
+        Assert.False(TypingFocus.IsAddressBar(new("", "Search", 0, 0, 300, 30)));
+    }
+
     [Fact]
     public void Finds_the_rebuilt_box_again()
     {
