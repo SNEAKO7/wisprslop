@@ -27,7 +27,7 @@ public partial class PillWindow : Window
     private const int CaptionKeepChars = 1500; // past this, older text is dropped (it is long gone above the fade)
     private const int CaptionTrimTo = 900;
     private const int OpenGlassMs = 33;    // glass refresh while open (~30 fps; skipped when nothing changed behind)
-    private const int IdleGlassMs = 1000;  // the idle bar only needs its tone kept right
+    private const int IdleGlassMs = 100;   // the idle bar: clear enough to see what moves behind it
 
     private static readonly Duration Anim = new(TimeSpan.FromMilliseconds(180));
     private static readonly Duration ToneFade = new(TimeSpan.FromMilliseconds(220));
@@ -43,6 +43,7 @@ public partial class PillWindow : Window
     private readonly SolidColorBrush _ink = new(InkOnLight);
     private readonly SolidColorBrush _errorInk = new(ErrorOnLight);
     private readonly SolidColorBrush _edge = new(EdgeOnLight);
+    private readonly GradientStop[] _rim = [new(EdgeOnLight, 0), new(EdgeOnLight, 0.5), new(EdgeOnLight, 1)];
     private readonly SolidColorBrush _vignette = new(VignetteOnLight);
     private readonly ImageBrush _glassBrush = new() { ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill };
     private State _state = State.Idle;
@@ -53,6 +54,7 @@ public partial class PillWindow : Window
     private int _captionStart;    // where the shown part of the caption starts
     private bool _onDark;         // the backdrop is dark: white content and edges
     private bool _glassVisible = true;
+    private int _landing;         // counts looks, so a landing the pill has moved on from does nothing
     private GlassBackdrop? _backdrop;
     private IntPtr _hwnd;
     private IntPtr _monitor;      // monitor the pill is on
@@ -60,6 +62,9 @@ public partial class PillWindow : Window
     private bool _live;           // per-frame updates on (bars, dots, captions)
     private TimeSpan _lastFrame;
     private readonly Brush? _captionFade; // top fade, only while the captions overflow
+
+    /// <summary>Waiting for words: nothing newer is on the pill.</summary>
+    public bool IsWaiting => _state == State.Processing;
 
     /// <summary>Supplies the current microphone level while recording.</summary>
     public Func<float> LevelSource { get; set; } = () => 0f;
@@ -69,6 +74,9 @@ public partial class PillWindow : Window
 
     /// <summary>Supplies the words spoken so far; the card shows the most recent lines.</summary>
     public Func<string> CaptionSource { get; set; } = () => "";
+
+    /// <summary>The slime that takes the pill's place while your words are transcribed; null or no motion: moving dots.</summary>
+    internal VenomOverlay? Slime { get; set; }
 
     public event Action? IdleClicked;
     public event Action? CancelClicked;
@@ -86,7 +94,8 @@ public partial class PillWindow : Window
 
         Talk.Width = CardWidth - 2;   // inside the 1 px hairline on each side
         Talk.Height = CardHeight - 2;
-        Pill.BorderBrush = _edge;
+        Pill.BorderBrush = new LinearGradientBrush(new GradientStopCollection(_rim), new Point(0, 0), new Point(1, 1));
+        _edge.Changed += (_, _) => ShadeRim(); // also on every step of its colour fade
         Vignette.BorderBrush = _vignette;
         Label.Foreground = _ink;
         Caption.Foreground = _ink;
@@ -109,6 +118,9 @@ public partial class PillWindow : Window
             var ri = Math.Max(0, r - 1);
             Inner.Clip = new RectangleGeometry(new Rect(0, 0, Inner.ActualWidth, Inner.ActualHeight), ri, ri);
             Vignette.CornerRadius = new CornerRadius(ri + 3);
+            // On the thin idle bar the vignette's two edges would meet and fill it with white.
+            Vignette.Opacity = GlassBackdrop.Strength(Pill.ActualHeight);
+            ShadeRim();
             RefreshGlass();
         };
 
@@ -177,11 +189,12 @@ public partial class PillWindow : Window
         Fade(Live, 0);
         Fade(Talk, 0);
         Fade(Label, 0);
-        Resize(40, 8, _showIdleBar ? 0.8 : 0);
+        Resize(40, 8, _showIdleBar ? 1 : 0);
     }
 
     public void ShowRecording(bool handsFree)
     {
+        Slime?.Drop(); // still away with the last words: the pill must show at once that it listens
         _messageTimer.Stop();
         _state = handsFree ? State.HandsFree : State.Recording;
         _talking = false; // dictation wins; a later StopTalking must not yank the pill to idle
@@ -195,7 +208,8 @@ public partial class PillWindow : Window
         EnsureOnTop();
     }
 
-    public void ShowProcessing()
+    /// <param name="spot">Where the words will go in (device pixels), when that is known: the slime waits there.</param>
+    public void ShowProcessing(Task<Rect?>? spot = null)
     {
         _state = State.Processing;
         _talking = false;
@@ -203,9 +217,65 @@ public partial class PillWindow : Window
         SetButtons(false);
         Fade(Label, 0);
         Fade(Talk, 0);
+        if (Slime is { } slime) _ = BecomeSlimeAsync(slime, spot);
+        else ShowDots();
+    }
+
+    private void ShowDots()
+    {
         Fade(Live, 1);
         Resize(104, 34, 1);
         SetLive(true);
+    }
+
+    /// <summary>The pill gives way to the slime once that covers it; whatever the pill shows next brings it back.</summary>
+    private async Task BecomeSlimeAsync(VenomOverlay slime, Task<Rect?>? spot)
+    {
+        Fade(Live, 0);
+        _landing++; // a landing under way turns back into the slime
+        var shown = await slime.WaitAsync(Shape(Pill.ActualWidth, Pill.ActualHeight), spot);
+        if (_state != State.Processing) return; // the words were quicker
+        if (shown) Vanish();
+        else ShowDots();
+    }
+
+    /// <summary>Hides the pill for a rewrite once the slime's glass covers it, in the same shape.</summary>
+    public async Task GiveWayAsync()
+    {
+        _state = State.Processing; // no hover hint meanwhile
+        _landing++;
+        _messageTimer.Stop();
+        if (Slime is not null) await Slime.AppearAsync(Shape(Pill.ActualWidth, Pill.ActualHeight));
+        if (_state == State.Processing) Vanish();
+    }
+
+    /// <summary>Where the pill is on screen at this size: centred, its bottom edge fixed.</summary>
+    private PillShape Shape(double width, double height)
+    {
+        var s = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        var at = PointToScreen(new Point(ActualWidth / 2, ActualHeight - Pill.Margin.Bottom - height / 2));
+        return new PillShape(at, width / 2 * s, height / 2 * s);
+    }
+
+    /// <summary>
+    /// The slime has the pill's place: it flows into the shape the pill takes next, and only then does the pill show
+    /// itself, in that very shape, as the slime's glass fades off it.
+    /// </summary>
+    private async Task LandAsync(VenomOverlay slime, Task<bool> landed, double width, double height, double opacity, Action? then)
+    {
+        var turn = ++_landing;
+        Pill.BeginAnimation(OpacityProperty, null);
+        Pill.BeginAnimation(WidthProperty, null);
+        Pill.BeginAnimation(HeightProperty, null);
+        (Pill.Opacity, Pill.Width, Pill.Height) = (0, width, height);
+        _glassVisible = true; // its glass is ready by the time it shows
+        RefreshGlass();
+        if (!await landed || turn != _landing) return;
+        Pill.Opacity = opacity;
+        slime.Dissolve();
+        _glassVisible = opacity > 0;
+        RefreshGlass();
+        then?.Invoke();
     }
 
     /// <summary>
@@ -244,8 +314,9 @@ public partial class PillWindow : Window
     /// Hides the pill at once while its glass is away covering text (the rewrite). <see cref="ShowIdle"/> or
     /// <see cref="ShowMessage"/> brings it back.
     /// </summary>
-    public void Vanish()
+    private void Vanish()
     {
+        _landing++;
         _messageTimer.Stop();
         _state = State.Processing; // no hover hint while it is away
         _talking = false;
@@ -376,6 +447,14 @@ public partial class PillWindow : Window
 
     private void Resize(double width, double height, double opacity)
     {
+        // The talking card is no pill: the slime lands as the small pill, which then grows into the card.
+        var (w, h) = height > 34 ? (104.0, 34.0) : (width, height);
+        if (Slime is { } slime && slime.Land(Shape(w, h)) is { } landed)
+        {
+            _ = LandAsync(slime, landed, w, h, opacity, height > h ? () => Resize(width, height, opacity) : null);
+            return;
+        }
+        _landing++;
         // Only the pill inside the fixed-size window animates; the window itself never moves or resizes.
         Pill.BeginAnimation(WidthProperty, Paced(new DoubleAnimation(width, Anim) { EasingFunction = Ease }));
         Pill.BeginAnimation(HeightProperty, Paced(new DoubleAnimation(height, Anim) { EasingFunction = Ease }));
@@ -487,7 +566,7 @@ public partial class PillWindow : Window
 
     /// <summary>
     /// Tells the glass thread where the pill's body is and how often to look behind it:
-    /// ~30 times a second while open, once a second for the idle bar, never while hidden.
+    /// ~30 times a second while open, 10 times for the idle bar, never while hidden.
     /// </summary>
     private void RefreshGlass()
     {
@@ -511,6 +590,16 @@ public partial class PillWindow : Window
         // Hysteresis, so a mid-tone backdrop does not make the content flicker.
         if (luminance < 0.45) ApplyTone(onDark: true);
         else if (luminance > 0.58) ApplyTone(onDark: false);
+    }
+
+    /// <summary>The hairline: even on the open pill; on the thin idle bar only its lit corner is bright, as on the slime.</summary>
+    private void ShadeRim()
+    {
+        var even = GlassBackdrop.Strength(Pill.ActualHeight);
+        var c = _edge.Color;
+        double[] thin = [0.8, 0.2, 0.45];
+        for (var i = 0; i < _rim.Length; i++)
+            _rim[i].Color = Color.FromArgb((byte)(c.A * (thin[i] + (1 - thin[i]) * even)), c.R, c.G, c.B);
     }
 
     private void ApplyTone(bool onDark)

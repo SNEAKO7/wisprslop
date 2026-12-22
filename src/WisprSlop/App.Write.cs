@@ -113,6 +113,8 @@ public partial class App
         _talk?.StopCurrent(); // dictating cuts the voice, as for the other shortcuts
         _session = Session.Write;
         _writeStarted = handsFree ? DateTime.MinValue : DateTime.UtcNow;
+        _slimeRun++;
+        _pill!.Slime = _venom ??= new UI.VenomOverlay();
         _pill!.ShowRecording(handsFree);
         Prepare(Session.Write);
     }

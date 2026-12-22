@@ -2,6 +2,13 @@ using System.Windows;
 
 namespace WisprSlop.UI;
 
+/// <summary>The pill's outline, device pixels: its centre, half its width and half its height.</summary>
+internal readonly record struct PillShape(Point At, double Half, double R)
+{
+    public PillShape Toward(PillShape to, double t) =>
+        new(At + (to.At - At) * t, Half + (to.Half - Half) * t, R + (to.R - R) * t);
+}
+
 /// <summary>
 /// The shape of the slime over a set of words, as a bundle of pointed strands, like a symbiote pulling itself over skin:
 /// from where it lands, strands race along each line of text at their own pace, side by side, and fill in behind
@@ -201,18 +208,83 @@ internal sealed class SlimeBody
         }
     }
 
-    /// <summary>The slime in flight: the pill's shape tears into a knot that drags ragged strings behind it, along a thrown arc.</summary>
-    /// <param name="outward">From the pill to the text; otherwise back home, where it takes the pill's shape again.</param>
+    /// <summary>
+    /// The slime at the pill, anywhere between a writhing knot (<paramref name="calm"/> 0) and exactly the pill's own
+    /// shape (1). It is one body all the way: its ropes and spikes are drawn into the pill, or pushed out of it.
+    /// </summary>
     /// <returns>The pixels it can touch.</returns>
-    public static Rect Flight(Point from, Point to, double t, bool outward, double s, List<Goo> goo)
+    public static Rect AtPill(PillShape pill, double calm, double s, double time, List<Goo> goo)
     {
         goo.Clear();
-        var pill = outward ? Math.Max(0, 1 - t / 0.2) : Math.Max(0, (t - 0.8) / 0.2); // 1 = the pill's own shape
+        var bounds = new Rect(pill.At, pill.At);
+        if (calm < 1)
+        {
+            Knot(goo, pill.At, DropR * s, 1.5, 0.85, 1.5 * time, 1);
+            // Each piece slides onto the pill's centre line and thins until it adds nothing to the outline.
+            var gone = pill.R - 7 * Slime.Melt * s;
+            var thin = Math.Pow(calm, 4);
+            for (var i = 0; i < goo.Count; i++)
+            {
+                var g = goo[i];
+                Point a = Drawn(g.Ax, g.Ay), b = Drawn(g.Bx, g.By);
+                goo[i] = new Goo((float)a.X, (float)a.Y, (float)b.X, (float)b.Y, Thin(g.RA), Thin(g.RB), g.Strand);
+            }
+            bounds.Inflate(62 * s * (1 - calm), 36 * s * (1 - calm));
+
+            Point Drawn(double x, double y)
+            {
+                var line = pill.At.X + Math.Clamp((x - pill.At.X) * (1 + calm), pill.R - pill.Half, pill.Half - pill.R);
+                return new Point(x + (line - x) * calm, y + (pill.At.Y - y) * calm);
+            }
+            float Thin(double r) => (float)(r * (1 - calm) + gone * thin);
+        }
+        if (calm > 0)
+        {
+            var wide = new Vector(Math.Max(0, pill.Half - pill.R) * calm, 0);
+            Add(goo, pill.At - wide, pill.At + wide, pill.R * calm, pill.R * calm, 0);
+        }
+        bounds.Union(new Rect(pill.At.X - pill.Half, pill.At.Y - pill.R, 2 * pill.Half, 2 * pill.R));
+        bounds.Inflate(20 * s, 20 * s);
+        return bounds;
+    }
+
+    /// <summary>The pill's shape while it shows a recording, or a message at its narrowest.</summary>
+    public static PillShape Home(Point at, double s) => new(at, (35 + DropR) * s, DropR * s);
+
+    /// <summary>
+    /// The slime in flight: the pill's shape tears into a knot that drags ragged strings behind it, along a thrown arc.
+    /// Its first and last pictures are exactly the pill, and the knot <see cref="Pieces"/> draws where it lands.
+    /// </summary>
+    /// <param name="outward">From the pill to the text; otherwise back home, into the pill's shape.</param>
+    /// <returns>The pixels it can touch.</returns>
+    public static Rect Flight(PillShape home, Point there, double t, bool outward, double s, double time, List<Goo> goo)
+    {
+        goo.Clear();
+        Point from = outward ? home.At : there, to = outward ? there : home.At;
+        var landed = outward ? t : 1 - t; // 0 at the pill, 1 at the text
+        var pill = Math.Max(0, 1 - landed / 0.3);
         var head = At(t);
-        var wide = new Vector(35 * s * pill * pill, 0);
-        if (pill > 0) Add(goo, head - wide, head + wide, DropR * s * Math.Sqrt(pill), DropR * s * Math.Sqrt(pill), 0);
-        var bounds = new Rect(head - wide, head + wide);
-        if (pill < 1) Knot(goo, head, DropR * s * Math.Sqrt(1 - pill), 0.85, 1.25, 7 * t, 100);
+        var bounds = new Rect(head, head);
+        if (pill > 0)
+        {
+            var r = home.R * Math.Sqrt(pill);
+            var wide = new Vector(Math.Max(0, home.Half - home.R) * pill * pill, 0);
+            Add(goo, head - wide, head + wide, r, r, 0);
+            bounds = new Rect(head - wide, head + wide);
+        }
+        if (pill < 1)
+        {
+            // Tall while it flies, wide where it lands; its writhing speeds up away from the text.
+            var rest = Math.Pow(landed, 3);
+            Knot(goo, head, DropR * s * Math.Sqrt(1 - pill) * (1 + 0.35 * rest), 0.85 + 0.5 * rest, 1.25 - 0.4 * rest,
+                time + (outward ? -5 : 5) * (1 - landed), 100);
+        }
+        var loose = Math.Min(1, Math.Min(landed, 1 - landed) / 0.2);
+        if (loose <= 0)
+        {
+            bounds.Inflate(48 * s, 48 * s);
+            return bounds;
+        }
         // The strings: each its own length and swing, some tied to the next by a thread.
         var ties = new Point[6];
         for (var k = 0; k < 6; k++)
@@ -225,17 +297,19 @@ internal sealed class SlimeBody
                 var u = i / 10.0;
                 var p = At(Math.Max(0, t - u * lag));
                 var side = (k - 2.5) * (4.5 + 5 * u) + 7 * u * Math.Sin(7 * u + 11 * t + 2.3 * k);
-                p += new Vector(side * s, 3 * s * u * Math.Sin(5 * u + 1.7 * k));
-                Add(goo, at, p, r * Math.Pow(1.1 - u, 0.8) * s, r * Math.Pow(1 - u, 0.8) * s, k + 1);
+                p += new Vector(side * s * loose, 3 * s * u * Math.Sin(5 * u + 1.7 * k));
+                Add(goo, at, p, Thin(r * Math.Pow(1.1 - u, 0.8)), Thin(r * Math.Pow(1 - u, 0.8)), k + 1);
                 bounds.Union(p);
                 at = p;
                 if (i == 3 + k % 3) ties[k] = p;
             }
         }
-        for (var k = 0; k < 5; k += 1 + k % 2) Add(goo, ties[k], ties[k + 1], 1.3 * s, 0.9 * s, 10 + k);
+        for (var k = 0; k < 5; k += 1 + k % 2) Add(goo, ties[k], ties[k + 1], Thin(1.3), Thin(0.9), 10 + k);
         bounds.Inflate(48 * s, 48 * s);
         return bounds;
 
+        // Drawn in, a string gets thinner than nothing, so it adds nothing to the outline.
+        double Thin(double r) => (r * loose - 7 * Slime.Melt * Math.Pow(1 - loose, 2)) * s;
         Point At(double u)
         {
             var e = u < 0.5 ? 4 * u * u * u : 1 - Math.Pow(-2 * u + 2, 3) / 2;

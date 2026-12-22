@@ -16,15 +16,15 @@ namespace WisprSlop.UI;
 /// A see-through, click-through, always-on-top window that never takes the focus, so the app keeps its selection and its
 /// caret. It is left out of screen capture, so a grab of the screen under it shows the text behind it. Everything is drawn
 /// on its own thread, which hands Windows each picture together with its place and size, so the glass never tears off
-/// its shape; a second thread keeps copying the screen behind, since Windows makes each copy wait for the display. With Windows' "animation effects" off, the slime just fades in and out over the text.
+/// its shape. The same slime also writhes in the pill's place while your words are transcribed (<see cref="WaitAsync"/>). A second thread keeps copying the screen behind, since Windows makes each copy wait for the display. With Windows' "animation effects" off, the slime just fades in and out over the text.
 /// </summary>
 internal sealed class VenomOverlay : IDisposable
 {
-    private const double FlyMs = 220, SpreadMs = 440, AbsorbMs = 400, RegrowMs = 440, SwallowMs = 380, FadeMs = 160;
+    private const double FlyMs = 220, SendMs = 300, ReturnMs = 380, FindMs = 200, SpreadMs = 440, AbsorbMs = 400, RegrowMs = 440, SwallowMs = 380, FadeMs = 160, AppearMs = 80, GatherMs = 260, SettleMs = 340, DissolveMs = 110;
     private const int FrameMs = 15; // about one frame
     private const double MinFrameMs = 11; // 60 to 90 pictures a second, whatever the display does
 
-    private enum Phase { Hidden, Fly, Spread, Hold, Absorb, Blob, Regrow, Swallow, FlyBack, FadeIn, FadeOut }
+    private enum Phase { Hidden, Fly, Spread, Hold, Absorb, Blob, Regrow, Swallow, FlyBack, FadeIn, FadeOut, Appear, Gather, Writhe, Settle, Dissolve }
 
     /// <summary>A still picture over <paramref name="Area"/> without the old text; pixels with no alpha are see-through.</summary>
     /// <param name="Text">Where the old text is, all lines together.</param>
@@ -46,7 +46,13 @@ internal sealed class VenomOverlay : IDisposable
     private IReadOnlyList<Rect> _lines = []; // the old text
     private IntPtr _window;                  // the app it is in
     private Point _home, _from, _to;
+    private PillShape _perch;                // the pill's shape a flight leaves from or ends in
+    private int _turn;                       // counts landings, so an overtaken one stops
     private double _scale = 1;
+    // At the pill: the shape it left, the one it settles into, and how calm it is (0 a knot, 1 the pill's own shape);
+    // the first two are where this phase started, _now and _calm what is on screen.
+    private PillShape _start, _target, _now;
+    private double _startCalm, _calm;
 
     // The newest copy of the screen behind, made by the grabbing thread; under _screenGate.
     private readonly object _screenGate = new();
@@ -66,7 +72,8 @@ internal sealed class VenomOverlay : IDisposable
     private IntPtr _hwnd, _outDc, _outDib, _outBits;
     private int _bufW, _bufH;
     private int[] _behind = [], _warp = [];
-    private bool _live, _shown, _logged;
+    private bool _shown, _logged;
+    private volatile bool _live; // also read by the UI thread
 
     // For the log line after each run: how smooth it was and where the time went.
     private int _frames;
@@ -87,16 +94,18 @@ internal sealed class VenomOverlay : IDisposable
     private static bool Motion => SystemParameters.ClientAreaAnimation;
 
     /// <summary>
-    /// Flies a drop of glass from <paramref name="fromPx"/> (the pill's centre) to the text and lets it creep over the
+    /// Flies the glass from the pill (centre <paramref name="fromPx"/>; see <see cref="AppearAsync"/>) to the text and lets it creep over the
     /// words in <paramref name="linesPx"/> (one box per line). Device pixels. Completes once the text is covered; the
-    /// slime then keeps moving until <see cref="UncoverAsync"/>.
+    /// slime then keeps moving until <see cref="Land"/>.
     /// </summary>
     public async Task CoverAsync(Point fromPx, IReadOnlyList<Rect> linesPx)
     {
         var (body, scale) = await Task.Run(() => BodyOver(linesPx, fromPx));
         lock (_gate)
         {
-            (_body, _scale, _from, _to) = (body, scale, fromPx, body.Origin);
+            var perch = Ready ? _now : SlimeBody.Home(fromPx, scale);
+            (_body, _scale, _from, _to, _perch) = (body, scale, perch.At, body.Origin, perch);
+            _turn++;
             (_home, _lines, _veil, _window) = (fromPx, linesPx, null, Native.GetForegroundWindow());
         }
         if (Motion)
@@ -106,6 +115,184 @@ internal sealed class VenomOverlay : IDisposable
         }
         else await Run(Phase.FadeIn, FadeMs);
         _ = Run(Phase.Hold, double.PositiveInfinity);
+    }
+
+    /// <summary>
+    /// Takes the pill's place while your words are transcribed: glass of the pill's own shape fades in over it, then
+    /// flies to where the words will go in and writhes there, until <see cref="RegrowAsync"/> lets it out over them or
+    /// <see cref="Land"/> calls it home. Completes once the glass covers the pill, so the pill can go.
+    /// </summary>
+    /// <param name="spot">The caret, device pixels; when that isn't known (in time), the slime writhes at the pill.</param>
+    /// <returns>False when Windows' animations are off: nothing is shown, and the pill keeps its own dots.</returns>
+    public async Task<bool> WaitAsync(PillShape pill, Task<Rect?>? spot)
+    {
+        if (!await AppearAsync(pill)) return false;
+        _ = SetOffAsync(spot);
+        return true;
+    }
+
+    /// <summary>
+    /// Puts glass of the pill's own shape over the pill, ready to leave; a slime that is already there takes that shape
+    /// again. Completes once it covers the pill. False when Windows' animations are off.
+    /// </summary>
+    public async Task<bool> AppearAsync(PillShape pill)
+    {
+        if (!Motion || !_live) return false;
+        Task shown;
+        lock (_gate)
+        {
+            _turn++;
+            if (_phase is Phase.Gather or Phase.Writhe or Phase.Settle)
+            {
+                shown = SettleAsync(pill, _turn);
+                goto wait;
+            }
+            (_body, _veil, _home, _to) = (null, null, pill.At, pill.At);
+            _scale = ScaleAt(new Rect(pill.At, pill.At));
+            (_start, _target, _now, _startCalm, _calm) = (pill, pill, pill, 1, 1);
+            shown = Run(Phase.Appear, AppearMs);
+        }
+    wait:
+        await shown;
+        return true;
+    }
+
+    // At the pill, in the pill's shape: set to leave.
+    private bool Ready => _phase is Phase.Appear or Phase.Settle && _calm == 1;
+
+    private async Task SetOffAsync(Task<Rect?>? spot)
+    {
+        // Meanwhile the glass keeps the pill's shape, so it leaves in one move.
+        if (spot is null || await Task.WhenAny(spot, Task.Delay((int)FindMs)) != spot || spot.Result is not { } caret)
+        {
+            await WritheAsync();
+            return;
+        }
+        var s = ScaleAt(caret);
+        Task arrived;
+        lock (_gate)
+        {
+            if (!Ready) return;
+            var body = new SlimeBody([caret], _home, s);
+            (_body, _scale, _from, _to, _perch) = (body, s, _home, body.Origin, _now);
+            (_lines, _veil, _window) = ([caret], null, Native.GetForegroundWindow());
+            arrived = Run(Phase.Fly, SendMs);
+        }
+        await arrived;
+        _ = Next(Phase.Fly, Phase.Blob, double.PositiveInfinity);
+    }
+
+    /// <summary>The slime has left the pill (and hasn't come back yet).</summary>
+    public bool Away
+    {
+        get { lock (_gate) return IsAway(_phase); }
+    }
+
+    private static bool IsAway(Phase phase) =>
+        phase is Phase.Fly or Phase.Spread or Phase.Hold or Phase.Absorb or Phase.Blob or Phase.Regrow or Phase.Swallow or Phase.FlyBack;
+
+    /// <summary>Gone at once, wherever it is: you are talking again and the pill has to show that.</summary>
+    public void Drop()
+    {
+        lock (_gate)
+        {
+            if (!IsAway(_phase)) return;
+            _turn++;
+            _ = Run(Phase.Hidden, 0);
+        }
+    }
+
+    private async Task WritheAsync()
+    {
+        Task gathered;
+        lock (_gate)
+        {
+            if (!Ready) return;
+            _startCalm = 1;
+            gathered = Run(Phase.Gather, GatherMs);
+        }
+        await gathered;
+        _ = Next(Phase.Gather, Phase.Writhe, double.PositiveInfinity);
+    }
+
+    /// <summary>
+    /// Brings the slime into <paramref name="pill"/>'s shape from wherever it is: off the text and home in one flight,
+    /// or, already at the pill, drawn together from the shape it has now. Called again on the way, it turns to the new
+    /// shape. Completes when it has that shape; the pill then shows itself underneath and calls <see cref="Dissolve"/>.
+    /// </summary>
+    /// <returns>True when it landed, false when something else came first; null when there is no slime to wait for.</returns>
+    public Task<bool>? Land(PillShape pill)
+    {
+        lock (_gate)
+        {
+            if (_phase is Phase.Appear or Phase.Dissolve) Run(Phase.Hidden, 0); // the pill itself is still, or already, there
+            if (_phase is Phase.FadeIn || _phase is Phase.Hold && !Motion) _ = FadeAsync();
+            if (_phase is Phase.Hidden or Phase.FadeOut) return null;
+            return IsAway(_phase) ? HomeAsync(pill, ++_turn) : SettleAsync(pill, ++_turn);
+        }
+
+        async Task FadeAsync()
+        {
+            await Run(Phase.FadeOut, FadeMs);
+            _ = Next(Phase.FadeOut, Phase.Hidden, 0);
+        }
+    }
+
+    private async Task<bool> SettleAsync(PillShape pill, int turn)
+    {
+        Task settled;
+        lock (_gate)
+        {
+            if (turn != _turn) return false;
+            (_start, _target, _startCalm) = (_now, pill, _calm);
+            settled = Run(Phase.Settle, _now == pill && _calm == 1 ? 1 : SettleMs);
+        }
+        await settled;
+        lock (_gate) return turn == _turn && _phase == Phase.Settle;
+    }
+
+    private async Task<bool> HomeAsync(PillShape pill, int turn)
+    {
+        // Still on the way there: it arrives first, so it never jumps. Over text: it lets go of it first.
+        if (Now(Phase.Fly) is { } arriving) await arriving;
+        if (Now(Phase.Swallow) is { } swallowing) await swallowing;
+        else if (Go(Phase.Swallow, SwallowMs, p => p is Phase.Spread or Phase.Hold or Phase.Regrow) is { } swallowed) await swallowed;
+        if (Now(Phase.FlyBack) is { } returning) await returning;
+        else if (Go(Phase.FlyBack, ReturnMs, p => p != Phase.FlyBack && IsAway(p)) is { } back) await back;
+        lock (_gate)
+        {
+            if (turn != _turn || _phase != Phase.FlyBack) return false;
+            (_now, _calm, _home) = (_perch, 1, _perch.At);
+        }
+        return await SettleAsync(pill, turn);
+
+        Task? Now(Phase phase)
+        {
+            lock (_gate) return turn == _turn && _phase == phase ? _phaseDone?.Task ?? Task.CompletedTask : null;
+        }
+        Task? Go(Phase phase, double ms, Func<Phase, bool> from)
+        {
+            lock (_gate)
+            {
+                if (turn != _turn || !from(_phase)) return null;
+                if (phase == Phase.FlyBack) (_from, _to, _perch) = (_to, pill.At, pill);
+                return Run(phase, ms);
+            }
+        }
+    }
+
+    /// <summary>The pill is there, in the same shape: the slime fades off it.</summary>
+    public async void Dissolve()
+    {
+        if (Next(Phase.Settle, Phase.Dissolve, DissolveMs) is not { } gone) return;
+        await gone;
+        _ = Next(Phase.Dissolve, Phase.Hidden, 0);
+    }
+
+    /// <summary>Goes from one phase to the next, unless something else (a rewrite, the words being ready) came first.</summary>
+    private Task? Next(Phase from, Phase to, double ms)
+    {
+        lock (_gate) return _phase == from ? Run(to, ms) : null;
     }
 
     private static (SlimeBody Body, double Scale) BodyOver(IReadOnlyList<Rect> linesPx, Point nearPx)
@@ -157,13 +344,22 @@ internal sealed class VenomOverlay : IDisposable
     /// <summary>Swells out of the blob over the text in <paramref name="linesPx"/>, until it is covered.</summary>
     public async Task RegrowAsync(IReadOnlyList<Rect> linesPx)
     {
-        lock (_gate) if (_phase != Phase.Blob) return;
+        Task? arriving;
+        lock (_gate) arriving = _phase == Phase.Fly ? _phaseDone?.Task : null;
+        if (arriving is not null) await arriving;
+        lock (_gate) if (_phase is not (Phase.Blob or Phase.Fly)) return;
         Point blob;
         lock (_gate) blob = _to;
         var (body, scale) = await Task.Run(() => BodyOver(linesPx, blob));
-        lock (_gate) (_body, _scale, _from, _to) = (body, scale, blob, body.Origin);
-        await Run(Phase.Regrow, RegrowMs);
-        _ = Run(Phase.Hold, double.PositiveInfinity);
+        Task grown;
+        lock (_gate)
+        {
+            if (_phase is not (Phase.Blob or Phase.Fly)) return; // called home, or you are talking again
+            (_body, _scale, _from, _to) = (body, scale, blob, body.Origin);
+            grown = Run(Phase.Regrow, RegrowMs);
+        }
+        await grown;
+        _ = Next(Phase.Regrow, Phase.Hold, double.PositiveInfinity);
     }
 
     /// <summary>A picture of the old text's lines (or of all of <paramref name="room"/>) with the text painted over.</summary>
@@ -195,25 +391,6 @@ internal sealed class VenomOverlay : IDisposable
                 Array.Fill(px, paper | 0xFF << 24, y * area.Width + Math.Max(0, (int)(l.Left - s) - area.X),
                     Math.Min(area.Width, (int)Math.Ceiling(l.Right + s) - area.X) - Math.Max(0, (int)(l.Left - s) - area.X));
         return new Veil(area, px, text, paper);
-    }
-
-    /// <summary>Pulls the slime back into a drop and flies it to <paramref name="homePx"/> (the pill), then hides.</summary>
-    public async Task UncoverAsync(Point homePx)
-    {
-        bool blob;
-        lock (_gate)
-        {
-            if (_phase == Phase.Hidden) return;
-            blob = _phase is Phase.Absorb or Phase.Blob;
-        }
-        if (Motion)
-        {
-            if (!blob) await Run(Phase.Swallow, SwallowMs);
-            lock (_gate) (_from, _to) = (_to, homePx);
-            await Run(Phase.FlyBack, FlyMs);
-        }
-        else await Run(Phase.FadeOut, FadeMs);
-        _ = Run(Phase.Hidden, 0);
     }
 
     private Task Run(Phase phase, double ms)
@@ -260,7 +437,8 @@ internal sealed class VenomOverlay : IDisposable
                 t = _phaseMs > 0 ? Math.Min(1, ms / _phaseMs) : 1;
                 if (t >= 1) (done, _phaseDone) = (_phaseDone, null);
             }
-            if (phase == Phase.Hidden || body is null)
+            var waits = phase is Phase.Appear or Phase.Gather or Phase.Writhe or Phase.Settle or Phase.Dissolve;
+            if (phase == Phase.Hidden || body is null && !waits)
             {
                 if (_shown) ShowWindow(_hwnd, 0);
                 _shown = false;
@@ -305,32 +483,55 @@ internal sealed class VenomOverlay : IDisposable
         (_frames, _slowest, _grabMs, _drawMs, _showMs, _pixels) = (0, 0, 0, 0, 0, 0);
     }
 
-    private void Frame(Phase phase, double t, SlimeBody body, Veil? veil, Point from, Point to, double s)
+    private void Frame(Phase phase, double t, SlimeBody? body, Veil? veil, Point from, Point to, double s)
     {
         var time = _time.Elapsed.TotalSeconds;
-        var area = body.Bounds;
+        var area = body?.Bounds ?? Rect.Empty;
+        PillShape perch;
+        lock (_gate) perch = _perch;
         double lumps = 1, opacity = 1, hide = 0;
         switch (phase)
         {
+            case Phase.Appear or Phase.Gather or Phase.Writhe or Phase.Settle or Phase.Dissolve:
+                PillShape shape;
+                double calm;
+                lock (_gate)
+                {
+                    // Read again: a landing may just have turned to a new shape.
+                    if (phase == _phase) t = Math.Min(1, Stopwatch.GetElapsedTime(_phaseAt).TotalMilliseconds / _phaseMs);
+                    var e = t * t * (3 - 2 * t);
+                    if (phase == _phase) // else the pose belongs to the phase that has just begun
+                    {
+                        if (phase == Phase.Gather) _calm = _startCalm * (1 - e);
+                        if (phase == Phase.Settle) (_now, _calm) = (t < 1 ? _start.Toward(_target, e) : _target, t < 1 ? _startCalm + (1 - _startCalm) * e : 1);
+                    }
+                    (shape, calm) = (_now, _calm);
+                }
+                if (phase == Phase.Appear) opacity = t;
+                if (phase == Phase.Dissolve) opacity = 1 - t;
+                area = SlimeBody.AtPill(shape, calm, s, time, _goo);
+                lumps = 0.35 * (1 - calm);
+                break;
             case Phase.Fly or Phase.FlyBack:
-                area = SlimeBody.Flight(from, to, t, phase == Phase.Fly, s, _goo);
-                lumps = 0.35;
+                area = SlimeBody.Flight(perch, phase == Phase.Fly ? to : from, t, phase == Phase.Fly, s, time, _goo);
+                lumps = 0.35 * Math.Min(1, (phase == Phase.Fly ? t : 1 - t) / 0.2); // at the pill as smooth as the pill
+                if (phase == Phase.Fly) hide = 1; // words that are typed before it arrives wait for it
                 break;
             case Phase.Spread:
-                body.Pieces(t, time, _goo);
+                body!.Pieces(t, time, _goo);
                 lumps = 0.35 + 0.65 * t;
                 break;
             case Phase.Absorb:
-                body.Pieces(1 - (1 - BlobGrow(time)) * t * t, time, _goo);
+                body!.Pieces(1 - (1 - BlobGrow(time)) * t * t, time, _goo);
                 hide = 1;
                 break;
             case Phase.Blob:
-                body.Pieces(BlobGrow(time), time, _goo);
+                body!.Pieces(BlobGrow(time), time, _goo);
                 hide = 1;
                 break;
             case Phase.Regrow:
                 var from0 = BlobGrow(time);
-                body.Pieces(from0 + (1 - from0) * t, time, _goo);
+                body!.Pieces(from0 + (1 - from0) * t, time, _goo);
                 // The new text can start elsewhere: the blob slides there as it swells.
                 var slide = (from - to) * Math.Pow(1 - Math.Min(1, t / 0.4), 2);
                 for (var i = 0; i < _goo.Count; i++)
@@ -339,13 +540,13 @@ internal sealed class VenomOverlay : IDisposable
                 hide = 1;
                 break;
             case Phase.Swallow:
-                body.Pieces(1 - t * t, time, _goo);
+                body!.Pieces(1 - t * t, time, _goo);
                 lumps = 1 - 0.65 * t;
                 hide = Math.Max(0, 1 - t / 0.2); // the rest of the box goes live while the text is still covered
                 break;
             default:
                 if (!Motion) time = 0;
-                body.Pieces(1, time, _goo);
+                body!.Pieces(1, time, _goo);
                 if (phase == Phase.FadeIn) opacity = t;
                 if (phase == Phase.FadeOut) opacity = 1 - t;
                 break;
@@ -363,7 +564,8 @@ internal sealed class VenomOverlay : IDisposable
         if (_live || !_shown)
         {
             // One place for the whole run (the drop's path and the words), so no phase waits for a copy of its own.
-            var room = Rect.Union(Rect.Inflate(new Rect(_home, to), 90 * s, 90 * s), body.Bounds);
+            var room = Rect.Union(Rect.Inflate(new Rect(_home, to), 90 * s, 90 * s), body?.Bounds ?? Rect.Empty);
+            room.Union(Rect.Inflate(new Rect(_home, _home), 210 * s, 70 * s)); // every shape the pill can take
             if (veil is not null) room.Union(Rect.Inflate(new Rect(veil.Area.X, veil.Area.Y, veil.Area.Width, veil.Area.Height), 60 * s, 60 * s));
             room.Union(area);
             Behind(x, y, w, h, Bounds([room]));

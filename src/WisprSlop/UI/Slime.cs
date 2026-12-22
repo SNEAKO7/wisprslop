@@ -15,6 +15,7 @@ internal readonly record struct Goo(float Ax, float Ay, float Bx, float By, floa
 /// </summary>
 internal sealed class Slime
 {
+    public const float Melt = 2.1f; // DIPs: how softly strands fuse
     private const int Cell = 2; // device pixels per field sample; the field is smooth, so it is stretched between samples
 
     private float[] _sum = [], _dist = [], _high = [], _nx = [], _ny = [];
@@ -36,7 +37,7 @@ internal sealed class Slime
 
         // Smooth union: within a strand the nearest piece counts; over the strands the sum of exp(-d/melt), turned back
         // into one distance below. Each thread does its own band of rows.
-        var melt = 2.1f * s;
+        var melt = Melt * s;
         var reach = 5 * melt;
         if (_near.Length < n) (_near, _hard, _bx, _by) = (new float[n], new float[n], new float[n], new float[n]);
         Array.Fill(_hard, reach, 0, n);

@@ -278,4 +278,29 @@ internal static class Native
             return string.Empty;
         }
     }
+
+    /// <summary>The Windows caret of a window's thread, device pixels, or null when the app draws its own.</summary>
+    public static System.Windows.Rect? CaretOnScreen(IntPtr window)
+    {
+        var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
+        if (!GetGUIThreadInfo(CaretThread(window, IntPtr.Zero), ref info) || info.Caret == IntPtr.Zero) return null;
+        var at = new CaretPoint { X = info.Left, Y = info.Top };
+        if (!ClientToScreen(info.Caret, ref at) || info.Bottom <= info.Top) return null;
+        return new System.Windows.Rect(at.X, at.Y, 2, info.Bottom - info.Top);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        public int Size, Flags;
+        public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        public int Left, Top, Right, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CaretPoint { public int X, Y; }
+
+    [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+    [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] private static extern uint CaretThread(IntPtr hwnd, IntPtr processId);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hwnd, ref CaretPoint point);
 }

@@ -44,6 +44,7 @@ public partial class App : Application
     private readonly WisprBack.Core.SessionTimeline _timeline = new();
     private bool _confirming;
     private string _lastText = string.Empty;
+    private int _slimeRun; // counts what the slime is used for, so the end of an old run leaves a new one alone
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -243,6 +244,8 @@ public partial class App : Application
             _talk?.StopCurrent(); // dictating cuts the voice; anything queued waits until you finish
             _audio.Start();
             _session = kind;
+            _slimeRun++;
+            _pill!.Slime = _venom ??= new VenomOverlay(); // ready by the time you stop talking
             _pill!.ShowRecording(handsFree);
             Prepare(kind);
             return true;
@@ -284,13 +287,15 @@ public partial class App : Application
     {
         if (!_audio.IsRecording) return;
         _processing = true;
-        _pill!.ShowProcessing();
+        var kind = _session;
+        // Dictated words go in at the caret, so that is where the slime waits for them.
+        var place = kind is Session.Dictate or Session.Rewrite && _pill!.Slime is not null ? Task.Run(SelectedText.CaretPlace) : null;
+        _pill!.ShowProcessing(place is null ? null : SpotAsync(place));
 
         // People let go of the keys right as the last word ends; keep listening a moment
         // so its final consonant is not clipped.
         await Task.Delay(120);
         var samples = _audio.Stop();
-        var kind = _session;
         // Voice control read the window in front when the key went down (the pill never takes the focus).
         var screen = kind == Session.Command ? _keyDownScreen ?? Task.Run(Desktop.Read) : null;
 
@@ -324,7 +329,7 @@ public partial class App : Application
             if (kind == Session.Rewrite) (text, note) = await RewriteAsync(text);
 
             _lastText = text;
-            _pill.ShowIdle();
+            if (_venom is not { Away: true }) _pill.ShowIdle();
             // Focus on the desktop, a list, a button or the page around a box: type into the last text box instead.
             var (canType, into) = await Task.Run(TypingTarget.Restore);
             if (!canType)
@@ -333,9 +338,13 @@ public partial class App : Application
                 _pill.ShowMessage("No text box found · your words are copied, paste them with Ctrl+V", ms: 6000);
                 return;
             }
+            // The slime hides the words until it is over them, unless you went to another window meanwhile.
+            var at = _venom is { Away: true } && into is null && place is { IsCompletedSuccessfully: true, Result: { } p }
+                     && p.Window == Native.GetForegroundWindow() ? p : null;
+            if (at is not null) await _venom!.HoldStillAsync(at.RoomFor(text));
             await TextInjector.InsertAsync(_settings.AppendSpace ? text + " " : text, _settings);
-            if (note.Length > 0) _pill.ShowMessage(note, ms: 6000);
-            else if (into is not null) _pill.ShowMessage($"Typed into {(into.Length > 40 ? into[..39] + "…" : into)}", ms: 1800);
+            if (note.Length == 0 && into is not null) note = $"Typed into {(into.Length > 40 ? into[..39] + "…" : into)}";
+            _ = RevealAsync(text, at, note, into is null ? 6000 : 1800); // not waited for: you can dictate again right away
         }
         catch (OperationCanceledException)
         {
@@ -352,6 +361,40 @@ public partial class App : Application
         }
     }
 
+    private static async Task<Rect?> SpotAsync(Task<SelectedText.Place?> place)
+    {
+        var sw = Stopwatch.StartNew();
+        var spot = (await place)?.Caret;
+        Log.Info(spot is { } r ? $"Words go in at {r.X:0},{r.Y:0} (found in {sw.ElapsedMilliseconds} ms)"
+            : $"{Desktop.AppName(Native.GetForegroundWindow())} doesn't say where its caret is ({sw.ElapsedMilliseconds} ms): the slime stays at the pill");
+        return spot;
+    }
+
+    /// <summary>
+    /// The words are in: the slime swells out over them and flows home into the pill, which then shows
+    /// <paramref name="note"/>, if any. Stops where it is when something newer took the pill or the slime.
+    /// </summary>
+    private async Task RevealAsync(string text, SelectedText.Place? at, string note, int noteMs)
+    {
+        var run = ++_slimeRun;
+        try
+        {
+            if (at is not null)
+            {
+                var lines = await Task.Run(() => SelectedText.LocateTyped(text));
+                if (run != _slimeRun) return;
+                await _venom!.RegrowAsync(lines.Count > 0 ? lines : [at.RoomFor(text)]);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Showing the typed words failed", ex);
+        }
+        if (run != _slimeRun) return;
+        if (note.Length > 0) _pill!.ShowMessage(note, ms: noteMs);
+        else if (_pill!.IsWaiting) _pill.ShowIdle();
+    }
+
     /// <summary>
     /// Ctrl + Win: the Slop translator's developer-ready version of what was said, written by the local model (no Claude
     /// tokens), with its better-words line as the note. What was said is typed instead, with a note saying why, when the
@@ -362,7 +405,7 @@ public partial class App : Application
         if (_talk is null || !_talk.TranslatorOn)
             return (said, _talk is null ? "Slop translator isn't running · typed as said" : "Slop translator is off · typed as said");
 
-        _pill!.ShowMessage("Rewriting with the local model…", ms: 0);
+        if (_venom is not { Away: true }) _pill!.ShowMessage("Rewriting with the local model…", ms: 0); // else the slime shows it, where the text will be
         _modelBusy = true; // the local model waits while dictation is active
         try
         {
@@ -411,6 +454,7 @@ public partial class App : Application
     /// </summary>
     private async Task RewriteSelectionAsync(SelectedText.Selection selection)
     {
+        _slimeRun++;
         _processing = true;
         _modelBusy = true; // the model has the GPU; dictation isn't running
         var home = _pill!.CentreOnScreen();
@@ -420,10 +464,10 @@ public partial class App : Application
         try
         {
             _talk!.WarmModel();
-            _pill.Vanish();
-            _venom ??= new VenomOverlay();
+            _pill.Slime = _venom ??= new VenomOverlay();
             var sw = Stopwatch.StartNew();
             var rewrite = _talk.RewriteTypedAsync(selection.Text, TimeSpan.FromSeconds(10));
+            await _pill.GiveWayAsync();
             await _venom.CoverAsync(home, selection.Lines);
             await _venom.AbsorbAsync();
             var result = await rewrite;
@@ -451,21 +495,18 @@ public partial class App : Application
                 note = r.BetterWords.Length > 0 ? r.BetterWords : "Rewritten · Ctrl+Z brings your text back";
             }
             await _venom.RegrowAsync(covered);
-            await _venom.UncoverAsync(home);
         }
         catch (Exception ex)
         {
             Log.Error("Selection rewrite failed", ex);
             note = "Couldn't rewrite that · your text is unchanged";
             error = true;
-            if (_venom is not null) await _venom.UncoverAsync(home);
         }
         finally
         {
             _modelBusy = false;
             _processing = false;
         }
-        _pill.ShowIdle();
         _pill.ShowMessage(note, isError: error, ms: error ? 3500 : 6000);
     }
 
