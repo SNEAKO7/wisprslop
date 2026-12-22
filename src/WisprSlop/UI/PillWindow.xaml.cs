@@ -254,6 +254,7 @@ public partial class PillWindow : Window
     public async Task GiveWayAsync()
     {
         _state = State.Processing; // no hover hint meanwhile
+        HideHeld();
         _landing++;
         _messageTimer.Stop();
         if (Slime is not null) await Slime.AppearAsync(Shape(Pill.ActualWidth, Pill.ActualHeight));
